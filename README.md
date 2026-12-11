@@ -62,7 +62,7 @@ GPLv3
 | Quake III Arena | [ioquake3](https://github.com/ioquake/ioq3) | 1.36 | 1.1 |  | quake3 | Quake III Team Arena |
 | Quake II | [Yamagi Quake II](https://github.com/yquake2/yquake2) | 8.60 | 1.1/3.2 | 1.0 | quake2 | Capture The Flag<br/>Ground Zero<br/>The Reckoning<br/>Team Evolves Zaero<br/>3rd Zigock Bot II |
 | Quake I | [Darkplaces](https://github.com/DarkPlacesEngine/darkplaces) | - | 2.0 | |  quake1 |  |
-| UZDOOM(64bits) | [UZDOOM](https://github.com/UZDoom/uzdoom) | 4.14.2 | 2.0/3.2 | 1.0 | uzdoom * |  |
+| UZDOOM(64bits) | [UZDOOM](https://github.com/UZDoom/uzdoom) ([uzdoom.net](https://uzdoom.net)) | 4.14.2 | 2.0/3.2 | 1.0 | uzdoom * |  |
 | Wolfenstein: Enemy Territory | [ET: Legacy](https://www.etlegacy.com) | 2.83.2 | 1.1 |  | etw |  Omni-Bot support |
 | RealRTCW | [RealRTCW](https://github.com/wolfetplayer/RealRTCW) | 5.3 | 1.1 |  | realrtcw |  |
 | STAR WARS™ Jedi Knight - Jedi Academy™ | [OpenJK](https://github.com/JACoders/OpenJK) | 1.0.1.1 | 1.1 |  | openja |  |
