@@ -1,32 +1,23 @@
 /*
 ** stats.h
 **
+**
+**
 **---------------------------------------------------------------------------
-** Copyright 1998-2006 Randy Heit
-** All rights reserved.
 **
-** Redistribution and use in source and binary forms, with or without
-** modification, are permitted provided that the following conditions
-** are met:
+** Copyright 1998-2016 Marisa Heit
+** Copyright 2011-2016 Christoph Oelckers
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
 **
-** 1. Redistributions of source code must retain the above copyright
-**    notice, this list of conditions and the following disclaimer.
-** 2. Redistributions in binary form must reproduce the above copyright
-**    notice, this list of conditions and the following disclaimer in the
-**    documentation and/or other materials provided with the distribution.
-** 3. The name of the author may not be used to endorse or promote products
-**    derived from this software without specific prior written permission.
+** SPDX-License-Identifier: GPL-3.0-or-later
 **
-** THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
-** IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
-** OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
-** IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
-** INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
-** NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-** DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-** THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-** (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
-** THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+**---------------------------------------------------------------------------
+**
+** Code written prior to 2026 is also licensed under:
+**
+** SPDX-License-Identifier: BSD-3-Clause
+**
 **---------------------------------------------------------------------------
 **
 */
@@ -272,7 +263,7 @@ public:
 	static bool active;
 	void Clock()
 	{
-		if (active) cycle_t::Clock();		
+		if (active) cycle_t::Clock();
 	}
 
 	void Unclock()
@@ -312,19 +303,22 @@ public:
 	FStat (const char *name);
 	virtual ~FStat ();
 
-	virtual FString GetStats () = 0;
-
 	void ToggleStat ();
 	bool isActive() const
 	{
 		return m_Active;
 	}
 
+	virtual double DrawStat(F2DDrawer *drawer, double yoffset_bottom) = 0;
+
 	static void PrintStat (F2DDrawer *drawer);
 	static FStat *FindStat (const char *name);
 	static void ToggleStat (const char *name);
 	static void EnableStat(const char* name, bool on);
 	static void DumpRegisteredStats ();
+
+	virtual void OnEnable() {};
+	virtual void OnDisable() {};
 
 private:
 	FStat *m_Next;
@@ -334,11 +328,59 @@ private:
 	static FStat *FirstStat;
 };
 
+class FTextStat : public FStat
+{
+public:
+	using FStat::FStat;
+	double DrawStat(F2DDrawer *drawer, double yoffset_bottom);
+	virtual FString GetStats() = 0;
+};
+
 #define ADD_STAT(n) \
+	static class Stat_##n : public FTextStat { \
+		public: \
+			Stat_##n () : FTextStat (#n) {} \
+		FString GetStats ();\
+	} Istaticstat##n; \
+	FString Stat_##n::GetStats ()
+
+#define ADD_RAWSTAT(n) \
 	static class Stat_##n : public FStat { \
 		public: \
 			Stat_##n () : FStat (#n) {} \
-		FString GetStats (); } Istaticstat##n; \
+		double DrawStat(F2DDrawer *drawer, double yoffset_bottom);\
+	} Istaticstat##n; \
+	double Stat_##n::DrawStat (F2DDrawer *drawer, double yoffset_bottom)
+
+#define ADD_STAT_ONOFF(n) \
+	static class Stat_##n : public FTextStat { \
+		public: \
+			Stat_##n () : FTextStat (#n) {} \
+		FString GetStats ();\
+		void OnEnable ();\
+		void OnDisable ();\
+	} Istaticstat##n; \
 	FString Stat_##n::GetStats ()
 
+#define STAT_ON(n) \
+	void Stat_##n::OnEnable ()
+
+#define STAT_OFF(n) \
+	void Stat_##n::OnDisable ()
+
+#define ADD_RAWSTAT_ONOFF(n) \
+	static class Stat_##n : public FStat { \
+		public: \
+			Stat_##n () : FStat (#n) {} \
+		double DrawStat(F2DDrawer *drawer, double yoffset_bottom);\
+		void OnEnable ();\
+		void OnDisable ();\
+	} Istaticstat##n; \
+	double Stat_##n::DrawStat (F2DDrawer *drawer, double yoffset_bottom)
+
+#define STAT_ON(n) \
+	void Stat_##n::OnEnable ()
+
+#define STAT_OFF(n) \
+	void Stat_##n::OnDisable ()
 #endif //__STATS_H__

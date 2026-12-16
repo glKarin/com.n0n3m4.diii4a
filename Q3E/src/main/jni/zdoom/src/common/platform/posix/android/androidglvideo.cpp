@@ -33,7 +33,6 @@
 
 // HEADER FILES ------------------------------------------------------------
 
-#include "i_module.h"
 #include "i_soundinternal.h"
 #include "i_system.h"
 #include "i_video.h"
@@ -138,7 +137,7 @@ class SDLVideo : public IVideo
 public:
 	SDLVideo ();
 	~SDLVideo ();
-	
+
 	DFrameBuffer *CreateFrameBuffer ();
 
 private:
@@ -319,7 +318,7 @@ void GLimp_AndroidQuit(void)
 SDLVideo::SDLVideo ()
 {
 #ifdef HAVE_VULKAN
-	Priv::vulkanEnabled = V_GetBackend() == 1;
+	Priv::vulkanEnabled = vid_preferbackend == BACKEND_VULKAN;
 
 	if (Priv::vulkanEnabled)
 	{
@@ -396,17 +395,17 @@ DFrameBuffer *SDLVideo::CreateFrameBuffer ()
 	if (fb == nullptr)
 	{
 #ifdef HAVE_GLES2
-        if (V_GetBackend() != 0)
+        if (vid_preferbackend != BACKEND_OPENGL)
         {
 			vid_preferbackend = 2;
-            fb = new OpenGLESRenderer::OpenGLFrameBuffer(0, vid_fullscreen);
+            fb = new OpenGLESRenderer::OpenGLFrameBuffer(nullptr, vid_fullscreen);
             Printf("Using OpenGLES renderer.\n");
         }
         else
 #endif
         {
 			vid_preferbackend = 0;
-            fb = new OpenGLRenderer::OpenGLFrameBuffer(0, vid_fullscreen);
+            fb = new OpenGLRenderer::OpenGLFrameBuffer(nullptr, vid_fullscreen);
             Printf("Using OpenGL renderer.\n");
         }
 	}
@@ -424,28 +423,30 @@ bool GLimp_InitGL(void)
 {
 	Q3E_GL_CONFIG_SET(fullscreen, 1);
 	Q3E_GL_CONFIG_SET(swap_interval, -1);
-	if (V_GetBackend() == 0)
+#ifdef HAVE_GLES2
+    if (vid_preferbackend != BACKEND_OPENGL)
 	{
-		Q3E_GL_CONFIG_ES_3_2();
+        if(USING_GLES_2)
+        {
+            Q3E_GL_CONFIG_ES_2_0();
+        }
+        else if(USING_GLES_3)
+        {
+            Q3E_GL_CONFIG_ES_3_2();
+        }
+        else if(USING_GLES_32)
+        {
+            Q3E_GL_CONFIG_ES_3_2();
+        }
+        else
+        {
+            Q3E_GL_CONFIG_ES_3_0();
+        }
 	}
 	else
+#endif
 	{
-		if(USING_GLES_2)
-		{
-			Q3E_GL_CONFIG_ES_2_0();
-		}
-		else if(USING_GLES_3)
-		{
-			Q3E_GL_CONFIG_ES_3_2();
-		}
-		else if(USING_GLES_32)
-		{
-			Q3E_GL_CONFIG_ES_3_2();
-		}
-		else
-		{
-			Q3E_GL_CONFIG_ES_3_0();
-		}
+        Q3E_GL_CONFIG_ES_3_2();
 	}
 
 	bool res = Q3E_InitGL();
@@ -541,7 +542,7 @@ void I_SetWindowTitle(const char* caption)
 
 float GLimp_GetGLSLVersion(void)
 {
-	if (V_GetBackend() == 0)
+	if (vid_preferbackend == BACKEND_OPENGL)
 		return 3.20f;
 	else
 	{
@@ -558,7 +559,7 @@ float GLimp_GetGLSLVersion(void)
 
 float GLimp_GetGLVersion(void)
 {
-	if (V_GetBackend() == 0)
+	if (vid_preferbackend == BACKEND_OPENGL)
 	{
 		int glVersion = harm_gl_version;
 		if (glVersion <= 0)

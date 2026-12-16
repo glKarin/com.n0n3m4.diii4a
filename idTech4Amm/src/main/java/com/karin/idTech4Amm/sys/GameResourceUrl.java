@@ -58,6 +58,7 @@ public enum GameResourceUrl
     D3BFG_RB(Q3EGameConstants.GAME_DOOM3BFG, "base", "", "https://www.moddb.com/mods/rbdoom-3-bfg", 3),
 
     // ZDOOM
+    ZDOOM_BASE(Q3EGameConstants.GAME_ZDOOM, "", "UZDOOM", "https://uzdoom.net", 1),
     ZDOOM_DOOM1(Q3EGameConstants.GAME_ZDOOM, "doom", "", "https://store.steampowered.com/app/2280/DOOM__DOOM_II", 2),
     ZDOOM_DOOM2(Q3EGameConstants.GAME_ZDOOM, "doom2", "", "https://store.steampowered.com/app/2280/DOOM__DOOM_II", 2),
 

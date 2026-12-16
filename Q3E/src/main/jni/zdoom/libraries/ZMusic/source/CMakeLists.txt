@@ -38,6 +38,8 @@ INTERFACE
 	zmusic/configuration.cpp
 	zmusic/zmusic.cpp
 	zmusic/critsec.cpp
+	zmusic/file_zip.cpp
+
 	loader/test.c
 )
 
@@ -107,12 +109,21 @@ if(WIN32)
 	target_compile_definitions(zmusic-obj INTERFACE HAVE_SYSTEM_MIDI)
 	target_link_libraries(zmusic-obj INTERFACE winmm)
 	target_sources(zmusic-obj INTERFACE mididevices/music_win_mididevice.cpp)
-elseif(NOT APPLE)
+elseif(APPLE)
+	target_compile_definitions(zmusic-obj INTERFACE HAVE_SYSTEM_MIDI)
+	target_sources(zmusic-obj INTERFACE
+		mididevices/music_coremidi_mididevice.mm
+	)
+	target_link_libraries(zmusic-obj INTERFACE
+		"-framework CoreMIDI"
+		"-framework CoreFoundation"
+		"-framework CoreAudio"
+	)
+else()
 	find_package(ALSA)
     if(ALSA_FOUND)
 		target_compile_definitions(zmusic-obj INTERFACE HAVE_SYSTEM_MIDI)
-		target_sources(zmusic-obj
-		INTERFACE
+		target_sources(zmusic-obj INTERFACE
 			mididevices/music_alsa_mididevice.cpp
 			mididevices/music_alsa_state.cpp
 		)
@@ -129,8 +140,8 @@ if(WIN32)
 	)
 endif()
 
-target_include_directories(gme PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../miniz)
-target_link_libraries(zmusic-obj INTERFACE dumb gme libxmp ${ZMUSIC_PREFIX}miniz ${CMAKE_DL_LIBS})
+target_include_directories(gme PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../miniz)
+target_link_libraries(zmusic-obj INTERFACE dumb gme libxmp ${ZDOOM_PREFIX}miniz ${CMAKE_DL_LIBS})
 
 target_include_directories(zmusic-obj
 INTERFACE
@@ -141,31 +152,42 @@ INTERFACE
 
 propagate_object_links(zmusic-obj)
 
+if(DIII4A)
+add_library(zmusic STATIC)
+else()
 add_library(zmusic)
+endif()
 add_library(ZMusic::zmusic ALIAS zmusic)
+if(NOT DIII4A)
 add_library(zmusiclite)
 add_library(ZMusic::zmusiclite ALIAS zmusiclite)
+endif()
 
 use_fast_math(zmusic)
+if(NOT DIII4A)
 use_fast_math(zmusiclite)
+endif()
 
 # Although zmusic-obj puts the public include directory in our private include
 # list, we need to add it to the interface include directories for consumers.
-target_include_directories(zmusic INTERFACE $<INSTALL_INTERFACE:include> $<BUILD_INTERFACE:${ZMusic_SOURCE_DIR}/include>)
+target_include_directories(zmusic INTERFACE $<INSTALL_INTERFACE:include> $<BUILD_INTERFACE:${ZMusic_SOURCE_DIR}/include> $<BUILD_INTERFACE:${ZMusic_SOURCE_DIR}/source/loader>)
+if(NOT DIII4A)
 target_include_directories(zmusiclite INTERFACE $<INSTALL_INTERFACE:include> $<BUILD_INTERFACE:${ZMusic_SOURCE_DIR}/include>)
+endif()
 
 if(DIII4A) #karin: fluidsynth -> libfluidsynth
 target_link_libraries_hidden(zmusic zmusic-obj adl oplsynth opn timidity timidityplus wildmidi libfluidsynth)
-target_link_libraries_hidden(zmusiclite zmusic-obj libfluidsynth)
 else()
 target_link_libraries_hidden(zmusic zmusic-obj adl oplsynth opn timidity timidityplus wildmidi fluidsynth)
 target_link_libraries_hidden(zmusiclite zmusic-obj fluidsynth)
 endif()
 
 target_compile_definitions(zmusic PUBLIC $<$<STREQUAL:$<TARGET_PROPERTY:zmusic,TYPE>,STATIC_LIBRARY>:ZMUSIC_STATIC>)
+if(NOT DIII4A)
 target_compile_definitions(zmusiclite PRIVATE ZMUSIC_LITE=1 PUBLIC $<$<STREQUAL:$<TARGET_PROPERTY:zmusiclite,TYPE>,STATIC_LIBRARY>:ZMUSIC_STATIC>)
+endif()
 
-set_target_properties(zmusic zmusiclite
+set_target_properties(zmusic #k zmusiclite
 PROPERTIES
 	MACOSX_RPATH ON
 	PUBLIC_HEADER ${CMAKE_CURRENT_SOURCE_DIR}/../include/zmusic.h
@@ -217,7 +239,7 @@ if( MSVC )
 	if( ZMUSIC_GENERATE_MAPFILE )
 		target_link_options(zmusic PRIVATE "/MAP")
 		target_link_options(zmusiclite PRIVATE "/MAP")
-	endif() 
+	endif()
 endif()
 
 source_group("MIDI Devices" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/mididevices/.+")

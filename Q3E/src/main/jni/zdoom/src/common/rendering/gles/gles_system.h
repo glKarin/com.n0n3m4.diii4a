@@ -1,3 +1,20 @@
+/*
+** gles_system.h
+**
+** GLSL shader handling
+**
+**---------------------------------------------------------------------------
+**
+** Copyright 2013-2016 Christoph Oelckers
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
+**
+** SPDX-License-Identifier: GPL-3.0-or-later
+**
+**---------------------------------------------------------------------------
+**
+*/
+
 #ifndef __GLES_SYSTEM_H
 #define __GLES_SYSTEM_H
 
@@ -40,7 +57,7 @@
 
 	typedef GLsync(APIENTRYP PFNGLFENCESYNCPROC)(GLenum condition, GLbitfield flags);
 	GLAPI PFNGLFENCESYNCPROC glFenceSync;
-	
+
 	typedef GLenum(APIENTRYP PFNGLCLIENTWAITSYNCPROC)(GLsync sync, GLbitfield flags, GLuint64 timeout);
 	GLAPI PFNGLCLIENTWAITSYNCPROC glClientWaitSync;
 
@@ -81,7 +98,7 @@
 
 namespace OpenGLESRenderer
 {
-	enum 
+	enum
 	{
 		GLES_MODE_GLES = 0,
 		GLES_MODE_OGL2 = 1,
@@ -107,6 +124,8 @@ namespace OpenGLESRenderer
 		int max_texturesize;
 		char* vendorstring;
 		char* modelstring;
+		bool nv_vram_ext;
+		bool ati_vram_ext;
 	};
 
 	extern RenderContextGLES gles;

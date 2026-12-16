@@ -1,51 +1,38 @@
 /*
 ** i_soundfont.cpp
+**
 ** The sound font manager for the MIDI synths
 **
 **---------------------------------------------------------------------------
-** Copyright 2018 Christoph Oelckers
-** All rights reserved.
 **
-** Redistribution and use in source and binary forms, with or without
-** modification, are permitted provided that the following conditions
-** are met:
+** Copyright 2009-2018 Christoph Oelckers
+** Copyright 2018-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
 **
-** 1. Redistributions of source code must retain the above copyright
-**    notice, this list of conditions and the following disclaimer.
-** 2. Redistributions in binary form must reproduce the above copyright
-**    notice, this list of conditions and the following disclaimer in the
-**    documentation and/or other materials provided with the distribution.
-** 3. The name of the author may not be used to endorse or promote products
-**    derived from this software without specific prior written permission.
+** SPDX-License-Identifier: GPL-3.0-or-later
 **
-** THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
-** IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
-** OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
-** IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
-** INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
-** NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-** DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-** THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-** (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
-** THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+**---------------------------------------------------------------------------
+**
+** Code written prior to 2026 is also licensed under:
+**
+** SPDX-License-Identifier: BSD-3-Clause
+**
 **---------------------------------------------------------------------------
 **
 */
 
-#include <ctype.h>
 #include <assert.h>
-#include "i_soundfont.h"
-#include "i_soundinternal.h"
-#include "cmdlib.h"
-#include "i_system.h"
-#include "filereadermusicinterface.h"
 #include <zmusic.h>
+
+#include "cmdlib.h"
+#include "configfile.h"
+#include "filereadermusicinterface.h"
 #include "fs_filesystem.h"
-#include "version.h"
 #include "fs_findfile.h"
 #include "i_interface.h"
-#include "configfile.h"
+#include "i_soundfont.h"
 #include "printf.h"
+#include "version.h"
 
 #define SF_LOG(type, path) DPrintf(DMSG_SPAMMY, "SF." type ": %s\n", path);
 
@@ -409,6 +396,30 @@ void FSoundFontManager::ProcessOneFile(const char* fn)
 void FSoundFontManager::CollectSoundfonts()
 {
 	FConfigFile* GameConfig = sysCallbacks.GetConfig ? sysCallbacks.GetConfig() : nullptr;
+
+	FString prefix;
+#ifdef __linux__
+	prefix = getenv("APPDIR");
+#endif
+
+	auto AddDir = [this](FileSys::FileList &list, FString dir) {
+		dir = NicePath(dir.GetChars());
+		FixPathSeperator(dir);
+		if (dir.IsNotEmpty())
+		{
+			if (FileSys::ScanDirectory(list, dir.GetChars(), "*", true))
+			{
+				for(auto& entry : list)
+				{
+					if (!entry.isDirectory)
+					{
+						ProcessOneFile(entry.FilePath.c_str());
+					}
+				}
+			}
+		}
+	};
+
 	if (GameConfig != NULL && GameConfig->SetSection ("SoundfontSearch.Directories"))
 	{
 		const char *key;
@@ -422,30 +433,17 @@ void FSoundFontManager::CollectSoundfonts()
 
 				FileSys::FileList list;
 
-				FString dir;
-
-				dir = NicePath(value);
-				FixPathSeperator(dir);
-				if (dir.IsNotEmpty())
-				{
-					if (FileSys::ScanDirectory(list, dir.GetChars(), "*", true))
-					{
-						for(auto& entry : list)
-						{
-							if (!entry.isDirectory)
-							{
-								ProcessOneFile(entry.FilePath.c_str());
-							}
-						}
-					}
-				}
+				AddDir(list, prefix / value);
+				AddDir(list, value);
 			}
 		}
 	}
 
 	if (soundfonts.Size() == 0)
 	{
-		ProcessOneFile(NicePath("$PROGDIR/soundfonts/" GAMENAMELOWERCASE ".sf2").GetChars());
+		FString path = NicePath("$PROGDIR/soundfonts/" GAMENAMELOWERCASE ".sf2");
+		ProcessOneFile((prefix / path).GetChars());
+		ProcessOneFile(path.GetChars());
 	}
 }
 

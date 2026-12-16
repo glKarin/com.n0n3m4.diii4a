@@ -211,7 +211,7 @@ public final class Q3EGameConstants
     public static final String GAME_VERSION_TDM      = "2.14";
     public static final String GAME_VERSION_QUAKE1   = "";
     public static final String GAME_VERSION_DOOM3BFG = "1.4.0";
-    public static final String GAME_VERSION_ZDOOM    = "4.14.3";
+    public static final String GAME_VERSION_ZDOOM    = "5.0.3";
     public static final String GAME_VERSION_ETW      = "2.83.2";
     public static final String GAME_VERSION_REALRTCW = "5.43";
     public static final String GAME_VERSION_FTEQW    = "1.05"; // ???

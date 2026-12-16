@@ -5,8 +5,12 @@
 *.AppImage
 *.flatpak
 flatpak/
-gzdoom-crash.log
+uzdoom-crash.log
 fmodapi*linux/
+wadsrc*/**/language.csv
+wadsrc*/**/language.0
+wadsrc/static/contributors.txt
+wadsrc/static/meta.xml
 
 # editor/tooling/os files
 *~
@@ -17,6 +21,7 @@ fmodapi*linux/
 .vscode
 .cache
 *.kate-swp
+.kate*
 *.geany
 
 # private dev files
@@ -49,6 +54,7 @@ fmodapi*linux/
 .vscode
 /src/gl/unused
 /mapfiles_release/*.map
+.cache/
 /AppDir
 /appimage-build
 *.AppImage

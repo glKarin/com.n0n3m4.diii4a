@@ -1,166 +1,257 @@
 /*
 ** i_joystick.cpp
 **
+** Handles sdl joysticks and gamepads
+**
 **---------------------------------------------------------------------------
-** Copyright 2005-2016 Randy Heit
-** All rights reserved.
 **
-** Redistribution and use in source and binary forms, with or without
-** modification, are permitted provided that the following conditions
-** are met:
+** Copyright 2005-2016 Marisa Heit
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
 **
-** 1. Redistributions of source code must retain the above copyright
-**    notice, this list of conditions and the following disclaimer.
-** 2. Redistributions in binary form must reproduce the above copyright
-**    notice, this list of conditions and the following disclaimer in the
-**    documentation and/or other materials provided with the distribution.
-** 3. The name of the author may not be used to endorse or promote products
-**    derived from this software without specific prior written permission.
+** SPDX-License-Identifier: GPL-3.0-or-later
 **
-** THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
-** IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
-** OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
-** IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
-** INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
-** NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-** DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-** THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-** (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
-** THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+**---------------------------------------------------------------------------
+**
+** Code written prior to 2026 is also licensed under:
+**
+** SPDX-License-Identifier: BSD-3-Clause
+**
 **---------------------------------------------------------------------------
 **
 */
 
+#include <cmath>
+#include <stdio.h>
+
 #include "basics.h"
+#include "c_cvars.h"
 #include "cmdlib.h"
-
-#include "m_joy.h"
+#include "d_eventbase.h"
+#include "i_input.h"
 #include "keydef.h"
+#include "m_joy.h"
+#include "tarray.h"
+#include "zstring.h"
 
-#define DEFAULT_DEADZONE 0.25f;
+static const EAxisCodes ControllerAxisCodes[][2] =
+        {
+                { AXIS_CODE_PAD_LTHUMB_RIGHT, AXIS_CODE_PAD_LTHUMB_LEFT },
+                { AXIS_CODE_PAD_LTHUMB_DOWN, AXIS_CODE_PAD_LTHUMB_UP },
+                { AXIS_CODE_PAD_RTHUMB_RIGHT, AXIS_CODE_PAD_RTHUMB_LEFT },
+                { AXIS_CODE_PAD_RTHUMB_DOWN, AXIS_CODE_PAD_RTHUMB_UP },
+                { AXIS_CODE_PAD_LTRIGGER, AXIS_CODE_NULL },
+                { AXIS_CODE_PAD_RTRIGGER, AXIS_CODE_NULL }
+        };
 
-// Very small deadzone so that floating point magic doesn't happen
-#define MIN_DEADZONE 0.000001f
+#define HAPTICS          0b0001
+#define HAPTICS_TRIGGERS 0b0010
+
+EXTERN_CVAR(Bool, use_joystick)
 
 class SDLInputJoystick: public IJoystickConfig
 {
 public:
-	SDLInputJoystick(int DeviceIndex)
-	{
-	}
+    SDLInputJoystick(int DeviceIndex)
+    {
+    }
+    ~SDLInputJoystick()
+    {
+    }
 
-	bool IsValid() const
-	{
-		return false;
-	}
+    bool IsValid() const
+    {
+        return false;
+    }
 
-	FString GetName()
-	{
-		return {};
-	}
-	float GetSensitivity()
-	{
-		return 1.0f;
-	}
-	void SetSensitivity(float scale)
-	{
-	}
+    FString GetName()
+    {
+        return "";
+    }
+    float GetSensitivity()
+    {
+        return 1;
+    }
+    void SetSensitivity(float scale)
+    {
+    }
 
-	int GetNumAxes()
-	{
-		return 0;
-	}
-	float GetAxisDeadZone(int axis)
-	{
-		return 0.0;
-	}
-	EJoyAxis GetAxisMap(int axis)
-	{
-		return JOYAXIS_None;
-	}
-	const char *GetAxisName(int axis)
-	{
-		return "";
-	}
-	float GetAxisScale(int axis)
-	{
-		return 0.0;
-	}
+    bool HasHaptics()
+    {
+        return false;
+    }
 
-	void SetAxisDeadZone(int axis, float zone)
-	{
-	}
-	void SetAxisMap(int axis, EJoyAxis gameaxis)
-	{
-	}
-	void SetAxisScale(int axis, float scale)
-	{
-	}
+    float GetHapticsStrength()
+    {
+        return 0;
+    }
 
-	// Used by the saver to not save properties that are at their defaults.
-	bool IsSensitivityDefault()
-	{
-		return true;
-	}
-	bool IsAxisDeadZoneDefault(int axis)
-	{
-		return false;
-	}
-	bool IsAxisMapDefault(int axis)
-	{
-		return false;
-	}
-	bool IsAxisScaleDefault(int axis)
-	{
-		return false;
-	}
+    void SetHapticsStrength(float strength)
+    {
+    }
 
-	void SetDefaultConfig()
-	{
-	}
+    int GetNumAxes()
+    {
+        return 0;
+    }
+    float GetAxisDeadZone(int axis)
+    {
+        return 0;
+    }
+    const char *GetAxisName(int axis)
+    {
+        return "";
+    }
+    float GetAxisScale(int axis)
+    {
+        return 0;
+    }
+    float GetAxisDigitalThreshold(int axis)
+    {
+        return 0;
+    }
+    EJoyCurve GetAxisResponseCurve(int axis)
+    {
+        return JOYCURVE_CUSTOM;
+    }
+    float GetAxisResponseCurvePoint(int axis, int point)
+    {
+        return 0;
+    };
 
-	bool GetEnabled()
-	{
-		return false;
-	}
-	
-	void SetEnabled(bool enabled)
-	{
-	}
+    void SetAxisDeadZone(int axis, float zone)
+    {
+    }
+    void SetAxisScale(int axis, float scale)
+    {
+    }
+    void SetAxisDigitalThreshold(int axis, float threshold)
+    {
+    }
+    void SetAxisResponseCurve(int axis, EJoyCurve preset)
+    {
+    }
+    void SetAxisResponseCurvePoint(int axis, int point, float value)
+    {
+    }
 
-	FString GetIdentifier()
-	{
-		return {};
-	}
+    // Used by the saver to not save properties that are at their defaults.
+    bool IsSensitivityDefault()
+    {
+        return false;
+    }
+    bool IsHapticsStrengthDefault()
+    {
+        return false;
+    }
+    bool IsAxisDeadZoneDefault(int axis)
+    {
+        return false;
+    }
+    bool IsAxisScaleDefault(int axis)
+    {
+        return false;
+    }
+    bool IsAxisDigitalThresholdDefault(int axis)
+    {
+        return false;
+    }
+    bool IsAxisResponseCurveDefault(int axis)
+    {
+        return false;
+    }
 
-	void AddAxes(float axes[NUM_JOYAXIS])
-	{
-	}
+    void Rumble(float high_freq, float low_freq, float left_trig, float right_trig)
+    {
+    }
 
-	void ProcessInput()
-	{
-	}
+    void SetDefaultConfig()
+    {
+    }
 
-	friend class SDLInputJoystickManager;
+    bool GetEnabled()
+    {
+        return false;
+    }
+
+    void SetEnabled(bool enabled)
+    {
+    }
+
+    bool AllowsEnabledInBackground() { return false; }
+    bool GetEnabledInBackground() { return false; }
+    void SetEnabledInBackground(bool enabled) {}
+
+    FString GetIdentifier()
+    {
+        return "";
+    }
+
+    void AddAxes(float joyaxes[NUM_AXIS_CODES])
+    {
+    }
+
+    void ProcessGameControllerThumbstick(int index1, int index2, int base)
+    {
+    }
+
+    void ProcessGameControllerTrigger(int index, int base)
+    {
+    }
+
+    void ProcessGameControllerAxes()
+    {
+    }
+
+    void ProcessOldJoystickAxes()
+    {
+    }
+
+    void ProcessInput()
+    {
+    }
+
+protected:
+
+    friend class SDLInputJoystickManager;
 };
+
 
 class SDLInputJoystickManager
 {
 public:
-	SDLInputJoystickManager()
-	{
-	}
+    SDLInputJoystickManager()
+    {
+        UpdateDeviceList();
+    }
 
-	void AddAxes(float axes[NUM_JOYAXIS])
-	{
-	}
-	void GetDevices(TArray<IJoystickConfig *> &sticks)
-	{
-	}
+    void UpdateDeviceList()
+    {
+    }
 
-	void ProcessInput() const
-	{
-	}
+    void AddAxes(float axes[NUM_AXIS_CODES])
+    {
+    }
+
+    void GetDevices(TArray<IJoystickConfig *> &sticks)
+    {
+    }
+
+    void Rumble(float high_freq, float low_freq, float left_trig, float right_trig)
+    {
+    }
+
+    void ProcessInput() const
+    {
+    }
+
+    bool IsJoystickEnabled(int instanceID)
+    {
+        return false;
+    }
+
+protected:
+    TDeletingArray<SDLInputJoystick *> Joysticks;
 };
 static SDLInputJoystickManager *JoystickManager;
 
@@ -173,9 +264,18 @@ void I_ShutdownInput()
 
 void I_GetJoysticks(TArray<IJoystickConfig *> &sticks)
 {
+    sticks.Clear();
 }
 
-void I_GetAxes(float axes[NUM_JOYAXIS])
+void I_GetAxes(float axes[NUM_AXIS_CODES])
+{
+    for (int i = 0; i < NUM_AXIS_CODES; ++i)
+    {
+        axes[i] = 0.0f;
+    }
+}
+
+void I_Rumble(double high_freq, double low_freq, double left_trig, double right_trig)
 {
 }
 
@@ -183,7 +283,11 @@ void I_ProcessJoysticks()
 {
 }
 
+void I_JoyConsumeEvent(int instanceID, event_t * event)
+{
+}
+
 IJoystickConfig *I_UpdateDeviceList()
 {
-	return NULL;
+    return NULL;
 }

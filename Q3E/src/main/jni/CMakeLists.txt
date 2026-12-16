@@ -176,7 +176,7 @@ if(GAME_DOOM3BFG) # 1.4.0 | f81a8c1dd9b762774a233ba071837b2c7a374751 | Mar 6, 20
     add_subdirectory ( doom3bfg ) # RBDOOM3-BFG
 endif()
 
-if(GAME_DOOM) # g4.14.3 | 1cb7598afadbe7ffe753b2eaf1b887e58e988036 | Nov 29, 2025 | - This is 4.14.3
+if(GAME_DOOM) # 5.0.3 | 7910df7102033fd7754a317f3254f24101135926 | Sep 24 2026 | - This is 5.0.3
     if(CMAKE_SIZEOF_VOID_P EQUAL 8 #[[ OR TRUE]]) # UZDOOM only support 64bits system
         message(STATUS "Build UZDOOM")
         add_subdirectory ( zdoom ) # UZDOOM

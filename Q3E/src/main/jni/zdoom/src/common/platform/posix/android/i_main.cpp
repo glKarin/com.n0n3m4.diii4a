@@ -35,10 +35,12 @@
 // HEADER FILES ------------------------------------------------------------
 
 #include <csignal>
+#include <fcntl.h>
 #include <locale.h>
 #include <new>
 #include <signal.h>
 #include <sys/param.h>
+#include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
@@ -51,6 +53,7 @@
 #include "m_argv.h"
 #include "printf.h"
 #include "version.h"
+#include "zstring.h"
 
 // MACROS ------------------------------------------------------------------
 
@@ -73,12 +76,17 @@ bool GLimp_CheckGLInitialized(void)
 void Linux_I_FatalError(const char* errortext);
 #endif
 
+bool SDL_I_CheckForRestart(void);
+
 // PUBLIC FUNCTION PROTOTYPES ----------------------------------------------
 int GameMain();
+void SignalHandler(int signal);
 
 // PRIVATE FUNCTION PROTOTYPES ---------------------------------------------
 
 // EXTERNAL DATA DECLARATIONS ----------------------------------------------
+
+extern const char * const BACKEND = "Android";
 
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 FString sys_ostype;
@@ -99,7 +107,7 @@ static int GetCrashInfo (char *buffer, char *end)
 	return strlen(buffer);
 }
 
-void I_DetectOS()
+FString I_DetectOS()
 {
 	FString operatingSystem;
 
@@ -135,7 +143,7 @@ void I_DetectOS()
 		break;
 	}
 
-	utsname unameInfo;
+    struct utsname unameInfo;
 
 	if (uname(&unameInfo) == 0)
 	{
@@ -144,8 +152,10 @@ void I_DetectOS()
 		sys_ostype.Format("%s %s on %s", unameInfo.sysname, unameInfo.release, unameInfo.machine);
 	}
 
-	if (operatingSystem.Len() > 0)
-		Printf("OS: %s\n", operatingSystem.GetChars());
+    if (operatingSystem.Len() == 0)
+        operatingSystem = "Unknown";
+
+    return operatingSystem;
 }
 
 void I_StartupJoysticks();
@@ -163,8 +173,10 @@ int main(int argc, char **argv)
 		cc_install_handlers(argc, argv, 4, s, GAMENAMELOWERCASE "-crash.log", GetCrashInfo);
 	}
 
-	printf(GAMENAME" %s - %s - SDL version\nCompiled on %s\n",
-		GetVersionString(), GetGitTime(), __DATE__);
+    signal(SIGINT, SignalHandler);
+    signal(SIGTERM, SignalHandler);
+    // signal(SIGHUP, SignalHandler);
+    // signal(SIGQUIT, SignalHandler);
 
 	seteuid (getuid ());
 	// Set LC_NUMERIC environment variable in case some library decides to
@@ -173,8 +185,6 @@ int main(int argc, char **argv)
 	setenv ("LC_NUMERIC", "C", 1);
 
 	setlocale (LC_ALL, "C");
-
-	printf("\n");
 
 	Args = new FArgs(argc, argv);
 

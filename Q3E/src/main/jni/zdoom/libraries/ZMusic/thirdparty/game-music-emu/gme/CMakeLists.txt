@@ -189,7 +189,7 @@ add_library(gme OBJECT ${libgme_SRCS})
 #if(ZLIB_FOUND)
 #   message(" ** ZLib library located, compressed file formats will be supported")
     target_compile_definitions(gme PRIVATE -DHAVE_ZLIB_H)
-    target_link_libraries(gme PRIVATE ${ZMUSIC_PREFIX}miniz)
+    target_link_libraries(gme PRIVATE ${ZDOOM_PREFIX}miniz) # _DIII4A
     target_include_directories(gme PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../miniz)
 
     # [ZMusic] Switch to modern target for better transitive handling.

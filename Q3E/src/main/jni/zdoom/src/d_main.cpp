@@ -1,32 +1,31 @@
-//-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-// Copyright 1993-1996 id Software
-// Copyright 1999-2016 Randy Heit
-// Copyright 2002-2016 Christoph Oelckers
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see http://www.gnu.org/licenses/
-//
-//
-// DESCRIPTION:
-//		DOOM main program (D_DoomMain) and game loop (D_DoomLoop),
-//		plus functions to determine game mode (shareware, registered),
-//		parse command line parameters, configure game parameters (turbo),
-//		and call the startup functions.
-//
-//-----------------------------------------------------------------------------
+/*
+** d_main.cpp
+**
+** DOOM main program and game loop
+**
+**---------------------------------------------------------------------------
+**
+** Copyright 1993-1996 id Software
+** Copyright 1999-2016 Marisa Heit
+** Copyright 2002-2016 Christoph Oelckers
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
+**
+** SPDX-License-Identifier: GPL-3.0-or-later
+**
+**---------------------------------------------------------------------------
+**
+** DOOM main program (D_DoomMain) and game loop (D_DoomLoop), plus
+** functions to determine game mode (shareware, registered), parse
+** command line parameters, configure game parameters (turbo), and
+** call the startup functions.
+*/
 
 // HEADER FILES ------------------------------------------------------------
+
+#include "c_cvars.h"
+#include "i_net.h"
+#include "i_soundinternal.h"
 
 #ifdef _WIN32
 #include <direct.h>
@@ -39,85 +38,86 @@
 #include <math.h>
 #include <assert.h>
 
-#include "engineerrors.h"
-
-#include "i_time.h"
-#include "d_gui.h"
-#include "m_random.h"
-#include "doomdef.h"
-#include "doomstat.h"
-#include "gstrings.h"
-#include "filesystem.h"
-#include "s_sound.h"
-#include "v_video.h"
-#include "intermission/intermission.h"
-#include "wipe.h"
-#include "m_argv.h"
-#include "m_misc.h"
-#include "menu.h"
-#include "doommenu.h"
-#include "c_console.h"
-#include "c_dispatch.h"
-#include "i_sound.h"
-#include "i_video.h"
-#include "g_game.h"
-#include "hu_stuff.h"
-#include "wi_stuff.h"
-#include "st_stuff.h"
-#include "am_map.h"
-#include "p_setup.h"
-#include "r_utility.h"
-#include "r_sky.h"
-#include "d_main.h"
-#include "d_dehacked.h"
-#include "cmdlib.h"
-#include "v_text.h"
-#include "gi.h"
 #include "a_dynlight.h"
-#include "gameconfigfile.h"
-#include "sbar.h"
-#include "decallib.h"
-#include "version.h"
-#include "st_start.h"
-#include "teaminfo.h"
-#include "hardware.h"
-#include "sbarinfo.h"
-#include "d_net.h"
-#include "d_event.h"
-#include "d_netinf.h"
-#include "m_cheat.h"
-#include "m_joy.h"
-#include "v_draw.h"
-#include "po_man.h"
-#include "p_local.h"
-#include "autosegs.h"
-#include "fragglescript/t_fs.h"
-#include "g_levellocals.h"
-#include "events.h"
-#include "vm.h"
-#include "types.h"
-#include "i_system.h"
-#include "g_cvars.h"
-#include "r_data/r_vanillatrans.h"
-#include "s_music.h"
-#include "swrenderer/r_swcolormaps.h"
-#include "findfile.h"
-#include "md5.h"
-#include "c_buttons.h"
-#include "d_buttons.h"
-#include "i_interface.h"
+#include "am_map.h"
 #include "animations.h"
-#include "texturemanager.h"
+#include "autosegs.h"
+#include "c_buttons.h"
+#include "c_console.h"
+#include "c_cvars.h"
+#include "c_dispatch.h"
+#include "cmdlib.h"
+#include "common/scripting/dap/DebugServer.h"
+#include "widgets/errorwindow.h"
+#include "d_buttons.h"
+#include "d_dehacked.h"
+#include "d_event.h"
+#include "d_main.h"
+#include "d_net.h"
+#include "d_netinf.h"
+#include "decallib.h"
+#include "doomdef.h"
+#include "doomfont.h"
+#include "doommenu.h"
+#include "doomstat.h"
+#include "engineerrors.h"
+#include "events.h"
+#include "filesystem.h"
+#include "findfile.h"
 #include "formats/multipatchtexture.h"
-#include "scriptutil.h"
-#include "v_palette.h"
-#include "texturemanager.h"
+#include "fragglescript/t_fs.h"
+#include "g_cvars.h"
+#include "g_game.h"
+#include "g_levellocals.h"
+#include "gameconfigfile.h"
+#include "gi.h"
+#include "gstrings.h"
+#include "hu_stuff.h"
 #include "hw_clock.h"
 #include "hwrenderer/scene/hw_drawinfo.h"
-#include "doomfont.h"
+#include "i_interface.h"
+#include "i_sound.h"
+#include "i_soundinternal.h"
+#include "i_system.h"
+#include "i_time.h"
+#include "i_video.h"
+#include "m_argv.h"
+#include "m_cheat.h"
+#include "m_joy.h"
+#include "m_misc.h"
+#include "m_random.h"
+#include "md5.h"
+#include "menu.h"
+#include "p_local.h"
+#include "p_setup.h"
+#include "po_man.h"
+#include "printf.h"
+#include "r_data/r_vanillatrans.h"
+#include "r_sky.h"
+#include "r_utility.h"
+#include "s_music.h"
+#include "s_sound.h"
+#include "sbar.h"
+#include "sbarinfo.h"
 #include "screenjob.h"
-#include "startscreen.h"
+#include "scriptutil.h"
 #include "shiftstate.h"
+#include "st_start.h"
+#include "st_stuff.h"
+#include "startscreen.h"
+#include "swrenderer/r_swcolormaps.h"
+#include "teaminfo.h"
+#include "texturemanager.h"
+#include "types.h"
+#include "v_draw.h"
+#include "v_palette.h"
+#include "v_text.h"
+#include "v_video.h"
+#include "version.h"
+#include "vm.h"
+#include "wi_stuff.h"
+#include "wipe.h"
+#include "zwidget/window/window.h"
 
 #ifdef __unix__
 #include "i_system.h"  // for SHARE_DIR
@@ -130,11 +130,207 @@ EXTERN_CVAR(Int, vr_mode)
 EXTERN_CVAR(Bool, cl_customizeinvulmap)
 EXTERN_CVAR(Bool, log_vgafont)
 EXTERN_CVAR(Bool, dlg_vgafont)
+EXTERN_CVAR(Bool, vm_jit)
+EXTERN_CVAR(Bool, vm_jit_aot)
 CVAR(Int, vid_renderer, 1, 0)	// for some stupid mods which threw caution out of the window...
+
+FARG(nomonsters, "Play", "Prevents monsters from spawning in levels.", "",
+	"Sets the dmflags CVAR so that monsters are not spawned on levels.");
+FARG(respawn, "Play", "Causes monsters to respawn on lower difficulties.", "",
+	"Sets the dmflags CVAR so that monsters respawn even if you are not playing at Nightmare"
+	" difficulty.");
+FARG(fast, "Play", "Makes monsters fast on lower difficulties.", "",
+	"Sets the dmflags CVAR to make the monsters as fast as in Nightmare mode even if you are not"
+	" playing Nightmare.");
+FARG(turbo, "Play", "Adjusts the player's movement speed.", "x",
+	"Causes player movement to be x% as fast as normal. Valid values are 10¨C255, with 100 being"
+	" normal. Values larger than 100 are considered cheating. This is equivalent to +set turbo"
+	" x.");
+FARG(timer, "Play", "Time limit in minutes before automatically advancing levels.", "x",
+	"Causes " GAMENAME " to automatically advance to the next level after x minutes. This is"
+	" equivalent to +set timelimit x.");
+FARG(avg, "Play", "Automatically advances to the next level after 20 minutes.", "",
+	"Stands for ¡°Austin Virtual Gaming¡±. Automatically advances to the next level after 20"
+	" minutes. This is equivalent to +set timelimit 20 or -timer 20.");
+FARG(coop, "Play", "Co-op settings preset", "",
+	"A convenient settings preset (not accurate to vanilla Doom's Co-op). Enabling this ensures"
+	" deathmatch is off, doesn't spawn multiplayer-tagged weapons, disables player collisions and"
+	" friendly fire, allows for key sharing, disables item theft, and rememnbers your last weapon"
+	" upon death.");
+
+FARG(oldsprites, "Configuration", "Prevents the game from renaming sprites.", "",
+	"Disables sprite renaming. Unless you are playing a mod for Heretic, Hexen or Strife that"
+	" replaced a few select sprites, you do not need this.");
+FARG(iwad, "Configuration", "Specifies primary game file", "iwadfile[.wad]",
+	"The IWAD file specified after this parameter will be used as the game IWAD file.\n" GAMENAME
+	" will look for the IWAD in the current directory, in the same directory as " GAMENAMELOWERCASE
+	".exe, in the directory set in the DOOMWADDIR environment variable, and in the directory set"
+	" in the HOME environment variable. (Verification needed)");
+FARG(savedir, "Configuration", "Sets an alternate directory for saving game files.", "path",
+	"Specifies an alternate directory to use for saved files. If this is not specified, " GAMENAME
+	" stores them in the directory indicated by the save_dir CVAR.");
+
+FARG(norun, "Debug", "Quits the game early to check for script errors.", "",
+	"Quits the game just before video initialization. To be used to check for errors in scripts"
+	" without actually running the game.");
+FARG(dumpjit, "Debug", "Outputs the ZScript JIT-compilation result to a text file.", "",
+	"Outputs a result of the ZScript JIT-compilation to Assembler to the external file"
+	" \"dumpjit.txt\".");
+FARG_CUSTOM(logfile, "+logfile", "Debug", false, "Copies console output to file", "log.txt",
+	"Copies output of console to file specified. File saving is relative to working directory");
+
+FARG(altdeath, "Multiplayer", "Starts a deathmatch game with respawning items.", "",
+	"Informs " GAMENAME " that you will be playing a deathmatch game and sets the dmflags CVAR so"
+	" that items other than invulnerability and invisibilty respawn after being picked up. Only"
+	" player 1 needs to specify this.");
+FARG(deathmatch, "Multiplayer", "Starts a deathmatch game.", "",
+	"Informs " GAMENAME " that you will be playing a deathmatch game and sets the dmflags CVAR so"
+	" that weapons stay behind when a player picks them up. Only player 1 needs to specify this.");
+
+FARG(file, "Loading", "Loads one or more custom PWAD files.", "file1[.wad] file2[.wad] ...",
+	"Used to load one or more PWAD files which generally contain user-created levels. Files listed"
+	" further right take precedence to files listed before them, so as an example, if both"
+	" file1.wad and file2.wad contain have a MAP01, the MAP01 in file2.wad will be used instead of"
+	" the one in file1.wad. If the .wad extension is omitted, " GAMENAME " will automatically add"
+	" it.\nUsing this parameter is no longer needed, " GAMENAMELOWERCASE " file1.wad file2.wad"
+	" file3.wad will work just as well as " GAMENAMELOWERCASE " -file file1.wad file2.wad"
+	" file3.wad.");
+FARG_ADVANCED(optfile, "Loading", "file1[.wad] file2[.wad] ...",
+	"Same as -file, but it will ignore missing files and not check them over the net for multiplayer games");
+FARG(noautoload, "Loading", "Prevents loading files automatically from config.", "",
+	"Prevents files from being autoloaded based on the \"AutoLoad\" sections in the user's"
+	" configuration file. This flag also disables autoloading of zvox.wad and the skins directory."
+	" This can be useful if you use files which are autoloaded when playing normally, but want to"
+	" load without them for debugging purposes or to play a mod which might be incompatible with"
+	" them.");
+FARG(warp, "Loading", "Starts the game on a specific map.", "[e] m",
+	"For Doom II, Final Doom, Hexen and Strife, starts the game on map m. For Chex Quest, Doom and"
+	" Heretic, starts the game on episode e, map m. The +map command can also be used to perform"
+	" this action, but it expects the actual name of the map (e.g. MAP01, E1M1).");
+FARG(noautoexec, "Loading", "Prevents the execution of autoexec.cfg files.", "",
+	"Disables the execution of the autoexec.cfg files.");
+FARG(allowduplicates, "Loading", "Permits the loading of multiple files with the same name.", "",
+	"(Verification needed)\nWhen loading files with -file, files with the same name are discarded"
+	" from the load list to prevent potential errors as a result. This command allows such files"
+	" to be loaded regardless.");
+FARG(warpwipe, "Loading", "Forces a screen wipe effect after loading a map at startup.", "",
+	"Forces a screen wipe to happen after loading a map immediately at startup. Useless unless"
+	" used in conjunction with -warp or +map.");
+FARG(deh, "Loading", "Applies a DeHackEd patch to the game", "dehfile[.deh]",
+	"Causes " GAMENAME " to apply a DeHackEd or .bex patch to the game. This must be a text patch;"
+	" binary patches are not supported. (As far as I know, most patches are text patches, so this"
+	" should not be too much of a problem.) Also, only patch format 6 is known to be supported."
+	" Other formats may or may not work properly. If the .deh extension is omitted, " GAMENAME
+	" will automatically add it.");
+FARG(bex, "Loading", "Applies a .bex patch file to the game", "bexfile[.bex]",
+	"This is the same as -deh, except the default file extension is .bex.");
+FARG(skill, "Loading", "Sets the initial difficulty level for the game.", "x",
+	"Sets the initial skill level. This is overridden if you start a new game from the New Game"
+	" menu.\nNote that this is different from the skill CVAR, which ranges from 0-4.");
+FARG(record, "Loading", "Records a gameplay demo from the start of a map.", "demofile[.lmp]",
+	"Records a demo. The -warp parameter or +map command should also be used if you do not want to"
+	" record the demo on MAP01 or E1M1. You may only record from the start of a map. Loading a"
+	" savegame and recording from there is unsupported.\nTo stop the demo recording, use the"
+	" \"stop\" console command. If the .lmp extension is omitted, it will automatically be added."
+	" Unlike vanilla Doom, only one person in a multiplayer game needs to specify the -record"
+	" parameter if they want to record a demo. However, if someone quits before the person"
+	" recording the demo does, the person recording will automatically quit, too, because demos do"
+	" not have a way to record when a player leaves the game.");
+FARG(loadgame, "Loading", "Automatically loads specified savegame upon starting.", "saveXX.[zds]",
+	"Automatically loads the specified savegame. To find out a save's file name, press F1 while it"
+	" is highlighted in the save or load menu. If you do not include the .zds extension, " GAMENAME
+	" will automatically add it for you.");
+FARG(playdemo, "Loading", "Automatically plays demo file upon startup.", "demofile[.lmp]",
+	GAMENAME " will automatically play the specified demo when it starts. If the .lmp extension is"
+	" omitted, it will automatically be added.");
+FARG(timedemo, "Loading", "Plays back a demo quickly.", "demofile[.lmp]",
+	"Plays back a demo faster than -playdemo and displays a framerate when the demo is over. If"
+	" the .lmp extension is omitted, it will automatically be added.");
+FARG(xlat, "Loading", "Specifies a different default map translator to use.", "file",
+	"Specify a different default map translator to use if one isn't specified in MAPINFO. The"
+	" default translators are xlat/doom.txt for Doom, Chex Quest, Urban Brawl and Harmony;"
+	" xlat/heretic.txt for Heretic and Hexen (though Hexen maps normally need no translator since"
+	" only Doom-format maps are translated) and xlat/strife.txt for Strife. For playing an"
+	" Eternity Engine mod, the xlat/eternity.txt file can be used, though keep in mind that many"
+	" Eternity features are not implemented in " GAMENAME " and will not work even after"
+	" translation. You can specify your own custom translator.");
+FARG(nolights, "Loading", "Disables loading of lights.pk3", "",
+	"Forcefully disables loading of lights.pk3, which contains definitions for adding dynamic"
+	" lights to default Actors");
+FARG(nobrightmaps, "Loading", "Disables loading of brightmaps.pk3", "",
+	"Forcefully disables loading of brightmaps.pk3, which contains brightmaps and their"
+	" definitions for default graphics");
+FARG(nowidescreen, "Loading", "Disables loading of game_widescreen_gfx.pk3", "",
+	"Forcefully disables loading of widescreen_gfx.pk3, which contains widescreen extensions"
+	" for default graphics that were designed for 4:3");
+FARG_CUSTOM(map, "+map", "Loading", false, "Starts the game in a certain map", "MAP01",
+	"Similarly to -warp, this starts the game in a certain map. However, it takes the map's lump"
+	" string, instead of a level number. Level number is automatically set based on a combination"
+	" of the game and the map name, or it's manually set in MAPINFO.");
+FARG(noextras, "Loading", "Disables loading of 'extra graphics' WADs", "",
+	"Forcefully disables loading of lights.pk3, brightmaps.pk3, and widescreen_gfx.pk3. These"
+	" contain definitions for adding dynamic lights to default Actors, brightmaps and their"
+	" definitions for default graphics, and widescreen extensions for default graphics that were"
+	" designed for 4:3");
+FARG(nointro, "Loading", "Skips intro video", "",
+	"If an intro video is defined, then it will play before showing the title screen. Setting this"
+	" skips that behavior and always goes to the title screen immediately.");
+FARG(episode, "Loading", "Starts the game on the first map of an episode", "1",
+	"Like -warp, bu starts the game on the first map of the specified episode");
+
+FARG(showlauncher, "Launcher", "Forces the startup launcher to show, even if disabled through other means.", "",
+	"Forces the startup launcher to show, even if disabled through other means.");
+
+FARG(version, "Other", "Print version", "",
+	"Print version and exit.");
+FARG_ADVANCED(v, "Other", "",
+	"Print version and exit.");
+
+FARG(help, "Other", "Print help message", "",
+	"Print help message and exit.");
+FARG_ADVANCED(h, "Other", "",
+	"Print help message and exit.");
+
+FARG_CUSTOM(help_all, "-help-all", "Other", false, "Print detailed help message", "",
+	"Print full help message and exit.");
+
+#ifdef _WIN32
+FARG_CUSTOM(doshelp, "/?", "Other", false, "Print help message", "",
+	"Print help message and exit.");
+#else
+FARG_CUSTOM(doshelp, "/?", "Other", true, "Print help message", "",
+	"Print help message and exit.");
+#endif
+
+FARG(exec, "Zandronum Specific", "Executes a special config script file.", "Directory",
+	 "Executes a script file that houses configurations such as settings that can be used within"
+	" the virtual world and generalized game server specific settings, such as how votes are"
+	" managed. For example of usage: -exec \"..\\..\\My Configurations\\SpecialServer.cfg\"");
+
+FARG_ADVANCED(devparm, "Deprecated", "",
+	"Prints a message telling you that you \"useless mode is activated\". With the original Doom,"
+	" using -devparm was the only way to take screenshots. With " GAMENAME ", screenshot is just"
+	" another command, so -devparm serves no real purpose.");
+
+FARG(rngseed, "", "", "",
+	"");
+FARG(compatmode, "", "", "",
+	"");
+FARG(errorlog, "", "", "",
+	"");
+FARG(bots, "", "", "",
+	"");
+FARG(debug, "", "", "",
+	"");
+
+EXTERN_FARG(join);
+EXTERN_FARG(host);
+
+extern const char * const BACKEND;
 
 void DrawHUD();
 void D_DoAnonStats();
-void I_DetectOS();
+FString I_DetectOS();
 void UpdateGenericUI(bool cvar);
 void Local_Job_Init();
 
@@ -150,13 +346,11 @@ extern void M_SetDefaultMode ();
 extern void G_NewInit ();
 extern void SetupPlayerClasses ();
 void DeinitMenus();
-void CloseNetwork();
 void P_Shutdown();
 void M_SaveDefaultsFinal();
 void R_Shutdown();
 void I_ShutdownInput();
 void SetConsoleNotifyBuffer();
-void I_UpdateDiscordPresence(bool SendPresence, const char* curstatus, const char* appid, const char* steamappid);
 bool M_SetSpecialMenu(FName& menu, int param);	// game specific checks
 
 const FIWADInfo *D_FindIWAD(TArray<FString> &wadfiles, const char *iwad, const char *basewad);
@@ -167,7 +361,7 @@ void CloseWidgetResources();
 
 bool D_CheckNetGame ();
 void D_ProcessEvents ();
-void G_BuildTiccmd (ticcmd_t* cmd);
+void G_BuildTiccmd (usercmd_t* cmd);
 void D_DoAdvanceDemo ();
 void D_LoadWadSettings ();
 void ParseGLDefs();
@@ -199,6 +393,7 @@ EXTERN_CVAR (Bool, r_drawplayersprites)
 EXTERN_CVAR (Bool, show_messages)
 EXTERN_CVAR(Bool, ticker)
 EXTERN_CVAR(Bool, vid_fps)
+EXTERN_CVAR(Bool, haptics_do_menus)
 
 extern bool setmodeneeded;
 extern bool demorecording;
@@ -225,7 +420,6 @@ CUSTOM_CVAR(Float, i_timescale, 1.0f, CVAR_NOINITCALL | CVAR_VIRTUAL)
 		Printf("Time scale must be at least 0.05!\n");
 	}
 }
-
 
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
@@ -258,7 +452,7 @@ CUSTOM_CVAR (Int, fraglimit, 0, CVAR_SERVERINFO)
 	// lowered below somebody's current frag count.
 	if (deathmatch && self > 0)
 	{
-		for (int i = 0; i < MAXPLAYERS; ++i)
+		for (unsigned int i = 0; i < MAXPLAYERS; ++i)
 		{
 			if (playeringame[i] && self <= D_GetFragCount(&players[i]))
 			{
@@ -271,12 +465,15 @@ CUSTOM_CVAR (Int, fraglimit, 0, CVAR_SERVERINFO)
 }
 
 CVAR (Float, timelimit, 0.f, CVAR_SERVERINFO);
-CVAR (Int, wipetype, 1, CVAR_ARCHIVE);
+CUSTOM_CVAR (Int, wipetype, 1, CVAR_ARCHIVE)
+{
+	if (self < wipe_None || self >= wipe_NUMWIPES) self = wipe_Melt;
+}
 CVAR (Int, snd_drawoutput, 0, 0);
 CUSTOM_CVAR (String, vid_cursor, "None", CVAR_ARCHIVE | CVAR_NOINITCALL)
 {
 	bool res = false;
-	
+
 
 	if (!stricmp(self, "None" ) && gameinfo.CursorPic.IsNotEmpty())
 	{
@@ -294,16 +491,19 @@ CUSTOM_CVAR (String, vid_cursor, "None", CVAR_ARCHIVE | CVAR_NOINITCALL)
 
 // Controlled by startup dialog
 CVAR(Bool, disableautoload, false, CVAR_ARCHIVE | CVAR_NOINITCALL | CVAR_GLOBALCONFIG)
-CVAR(Bool, autoloadbrightmaps, false, CVAR_ARCHIVE | CVAR_NOINITCALL | CVAR_GLOBALCONFIG)
-CVAR(Bool, autoloadlights, false, CVAR_ARCHIVE | CVAR_NOINITCALL | CVAR_GLOBALCONFIG)
+CVAR(Bool, autoloadbrightmaps, true, CVAR_ARCHIVE | CVAR_NOINITCALL | CVAR_GLOBALCONFIG)
+CVAR(Bool, autoloadlights, true, CVAR_ARCHIVE | CVAR_NOINITCALL | CVAR_GLOBALCONFIG)
 CVAR(Bool, autoloadwidescreen, true, CVAR_ARCHIVE | CVAR_NOINITCALL | CVAR_GLOBALCONFIG)
 CVAR(Bool, r_debug_disable_vis_filter, false, 0)
 CVAR(Int, vid_showpalette, 0, 0)
 
+/*
 CUSTOM_CVAR (Bool, i_discordrpc, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 {
 	I_UpdateWindowTitle();
 }
+*/
+
 CUSTOM_CVAR(Int, I_FriendlyWindowTitle, 1, CVAR_GLOBALCONFIG|CVAR_ARCHIVE|CVAR_NOINITCALL)
 {
 	I_UpdateWindowTitle();
@@ -317,6 +517,8 @@ const char *D_DrawIcon;	// [RH] Patch name of icon to draw on next refresh
 int NoWipe;				// [RH] Allow wipe? (Needs to be set each time)
 bool singletics = false;	// debug flag to cancel adaptiveness
 FString startmap;
+bool setmap;
+int setskill = -1;
 bool autostart;
 bool advancedemo;
 FILE *debugfile;
@@ -330,14 +532,15 @@ FString lastIWAD;
 int restart = 0;
 extern bool AppActive;
 bool playedtitlemusic;
+volatile sig_atomic_t gameloop_abort = false;
 
 FStartScreen* StartScreen;
+std::unique_ptr<DebugServer::DebugServer> debugServer;
 
 cycle_t FrameCycles;
 
 // [SP] Store the capabilities of the renderer in a global variable, to prevent excessive per-frame processing
 uint32_t r_renderercaps = 0;
-
 
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
@@ -399,7 +602,7 @@ void D_Render(std::function<void()> action, bool interpolate)
 	for (auto Level : AllLevels())
 	{
 		// Check for the presence of dynamic lights at the start of the frame once.
-		if ((gl_lights && vid_rendermode == 4) || (r_dynlights && vid_rendermode != 4) || Level->LightProbes.Size() > 0)
+		if (r_dynlights || Level->LightProbes.Size() > 0)
 		{
 			Level->HasDynamicLights = Level->lights || Level->LightProbes.Size() > 0;
 		}
@@ -504,28 +707,25 @@ CUSTOM_CVAR (Int, dmflags2, 0, CVAR_SERVERINFO | CVAR_NOINITCALL)
 	if ((self & DF2_NO_AUTOMAP) && automapactive)
 		AM_Stop ();
 
-	for (int i = 0; i < MAXPLAYERS; i++)
+	// Revert our view to our own eyes if spying someone else.
+	if ((self & DF2_DISALLOW_SPYING) && players[consoleplayer].camera != players[consoleplayer].mo)
+	{
+		// The player isn't looking through its own eyes, so make it.
+		players[consoleplayer].camera = players[consoleplayer].mo;
+
+		S_UpdateSounds(players[consoleplayer].camera, 0);
+		StatusBar->AttachToPlayer(&players[consoleplayer]);
+
+		if (demoplayback || multiplayer)
+			StatusBar->ShowPlayerName();
+	}
+
+	for (unsigned int i = 0; i < MAXPLAYERS; i++)
 	{
 		player_t *p = &players[i];
 
 		if (!playeringame[i])
 			continue;
-
-		// Revert our view to our own eyes if spying someone else.
-		if (self & DF2_DISALLOW_SPYING)
-		{
-			// The player isn't looking through its own eyes, so make it.
-			if (p->camera != p->mo)
-			{
-				p->camera = p->mo;
-
-				S_UpdateSounds (p->camera);
-				StatusBar->AttachToPlayer (p);
-
-				if (demoplayback || multiplayer)
-					StatusBar->ShowPlayerName ();
-			}
-		}
 
 		// Come out of chasecam mode if we're not allowed to use chasecam.
 		if (!(dmflags2 & DF2_CHASECAM) && CheckCheatmode(false))
@@ -624,7 +824,7 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL)
 		v = COMPATF_SHORTTEX | COMPATF_STAIRINDEX | COMPATF_USEBLOCKING | COMPATF_NODOORLIGHT | COMPATF_SPRITESORT |
 			COMPATF_TRACE | COMPATF_MISSILECLIP | COMPATF_SOUNDTARGET | COMPATF_DEHHEALTH | COMPATF_CROSSDROPOFF |
 			COMPATF_LIGHT | COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_FLOORMOVE | COMPATF2_EXPLODE1 | COMPATF2_NOMBF21;
+		w = COMPATF2_FLOORMOVE | COMPATF2_EXPLODE1 | COMPATF2_RESERVEDLINEFLAG;
 		break;
 
 	case 2:	// same as 1 but stricter (NO_PASSMOBJ and INVISIBILITY are also set)
@@ -632,49 +832,54 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL)
 			COMPATF_TRACE | COMPATF_MISSILECLIP | COMPATF_SOUNDTARGET | COMPATF_NO_PASSMOBJ | COMPATF_LIMITPAIN |
 			COMPATF_DEHHEALTH | COMPATF_INVISIBILITY | COMPATF_CROSSDROPOFF | COMPATF_VILEGHOSTS | COMPATF_HITSCAN |
 			COMPATF_WALLRUN | COMPATF_NOTOSSDROPS | COMPATF_LIGHT | COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_BADANGLES | COMPATF2_FLOORMOVE | COMPATF2_POINTONLINE | COMPATF2_EXPLODE2 | COMPATF2_NOMBF21 | COMPATF2_VOODOO_ZOMBIES;
+		w = COMPATF2_BADANGLES | COMPATF2_FLOORMOVE | COMPATF2_POINTONLINE | COMPATF2_EXPLODE2 | COMPATF2_VOODOO_ZOMBIES |
+			COMPATF2_EMULATEMIKOPORTALS  | COMPATF2_RESERVEDLINEFLAG;
 		break;
 
 	case 3: // Boom compat mode
 		v = COMPATF_TRACE|COMPATF_SOUNDTARGET|COMPATF_BOOMSCROLL|COMPATF_MISSILECLIP|COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_EXPLODE1 | COMPATF2_NOMBF21;
+		w = COMPATF2_EXPLODE1 | COMPATF2_RESERVEDLINEFLAG | COMPATF2_TRANSFERSECRET;
 		break;
 
 	case 4: // Old ZDoom compat mode
 		v = COMPATF_SOUNDTARGET | COMPATF_LIGHT;
-		w = COMPATF2_MULTIEXIT | COMPATF2_TELEPORT | COMPATF2_PUSHWINDOW | COMPATF2_CHECKSWITCHRANGE | COMPATF2_NOMBF21;
+		w = COMPATF2_MULTIEXIT | COMPATF2_TELEPORT | COMPATF2_PUSHWINDOW | COMPATF2_CHECKSWITCHRANGE |
+		    COMPATF2_RESERVEDLINEFLAG | COMPATF2_TRANSFERSECRET;
 		break;
 
 	case 5: // MBF compat mode
 		v = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MUSHROOM |
 			COMPATF_MBFMONSTERMOVE | COMPATF_NOBLOCKFRIENDS | COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_EXPLODE1 | COMPATF2_AVOID_HAZARDS | COMPATF2_STAYONLIFT | COMPATF2_NOMBF21;
+		w = COMPATF2_EXPLODE1 | COMPATF2_AVOID_HAZARDS | COMPATF2_STAYONLIFT | COMPATF2_RESERVEDLINEFLAG;
 		break;
 
 	case 6:	// Boom with some added settings to reenable some 'broken' behavior
 		v = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_NO_PASSMOBJ |
 			COMPATF_INVISIBILITY | COMPATF_HITSCAN | COMPATF_WALLRUN | COMPATF_NOTOSSDROPS | COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_POINTONLINE | COMPATF2_EXPLODE2 | COMPATF2_NOMBF21;
+		w = COMPATF2_POINTONLINE | COMPATF2_EXPLODE2 | COMPATF2_EMULATEMIKOPORTALS | COMPATF2_RESERVEDLINEFLAG |
+		    COMPATF2_TRANSFERSECRET;
 		break;
 
 	case 7: // Stricter MBF compatibility
 		v = COMPATF_NOBLOCKFRIENDS | COMPATF_MBFMONSTERMOVE | COMPATF_INVISIBILITY |
 			COMPATF_NOTOSSDROPS | COMPATF_MUSHROOM | COMPATF_NO_PASSMOBJ | COMPATF_BOOMSCROLL | COMPATF_WALLRUN |
 			COMPATF_TRACE | COMPATF_HITSCAN | COMPATF_MISSILECLIP | COMPATF_MASKEDMIDTEX | COMPATF_SOUNDTARGET;
-		w = COMPATF2_POINTONLINE | COMPATF2_EXPLODE1 | COMPATF2_EXPLODE2 | COMPATF2_AVOID_HAZARDS | COMPATF2_STAYONLIFT | COMPATF2_NOMBF21;
+		w = COMPATF2_POINTONLINE | COMPATF2_EXPLODE1 | COMPATF2_EXPLODE2 | COMPATF2_AVOID_HAZARDS | COMPATF2_STAYONLIFT |
+			COMPATF2_RESERVEDLINEFLAG | COMPATF2_TRANSFERSECRET;
 		break;
 
 	case 8: // MBF21 compat mode
 		v = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_CROSSDROPOFF |
 			COMPATF_MUSHROOM | COMPATF_MBFMONSTERMOVE | COMPATF_NOBLOCKFRIENDS | COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_EXPLODE1 | COMPATF2_AVOID_HAZARDS | COMPATF2_STAYONLIFT;
+		w = COMPATF2_EXPLODE1 | COMPATF2_AVOID_HAZARDS | COMPATF2_STAYONLIFT | COMPATF2_RESERVEDLINEFLAG |
+		    COMPATF2_TRANSFERSECRET;
 		break;
 
 	case 9: // Stricter MBF21 compatibility
 		v = COMPATF_NOBLOCKFRIENDS | COMPATF_MBFMONSTERMOVE | COMPATF_INVISIBILITY |
 			COMPATF_NOTOSSDROPS | COMPATF_MUSHROOM | COMPATF_NO_PASSMOBJ | COMPATF_BOOMSCROLL | COMPATF_WALLRUN |
 			COMPATF_TRACE | COMPATF_HITSCAN | COMPATF_MISSILECLIP | COMPATF_CROSSDROPOFF | COMPATF_MASKEDMIDTEX | COMPATF_SOUNDTARGET;
-		w = COMPATF2_POINTONLINE | COMPATF2_EXPLODE1 | COMPATF2_EXPLODE2 | COMPATF2_AVOID_HAZARDS | COMPATF2_STAYONLIFT;
+		w = COMPATF2_POINTONLINE | COMPATF2_EXPLODE1 | COMPATF2_EXPLODE2 | COMPATF2_AVOID_HAZARDS | COMPATF2_STAYONLIFT | COMPATF2_RESERVEDLINEFLAG | COMPATF2_EMULATEMIKOPORTALS | COMPATF2_TRANSFERSECRET;
 		break;
 	}
 	compatflags = v;
@@ -726,9 +931,12 @@ CVAR (Flag, compat_explode2,			compatflags2, COMPATF2_EXPLODE2);
 CVAR (Flag, compat_railing,				compatflags2, COMPATF2_RAILING);
 CVAR (Flag, compat_avoidhazard,			compatflags2, COMPATF2_AVOID_HAZARDS);
 CVAR (Flag, compat_stayonlift,			compatflags2, COMPATF2_STAYONLIFT);
-CVAR (Flag, compat_nombf21,				compatflags2, COMPATF2_NOMBF21);
+CVAR (Flag, compat_reservedlineflag,	compatflags2, COMPATF2_RESERVEDLINEFLAG);
 CVAR (Flag, compat_voodoozombies,		compatflags2, COMPATF2_VOODOO_ZOMBIES);
 CVAR (Flag, compat_fdteleport,			compatflags2, COMPATF2_FDTELEPORT);
+CVAR (Flag, compat_novdolllockmsg,		compatflags2, COMPATF2_NOVDOLLLOCKMSG);
+CVAR (Flag, compat_emulatemikoportals,	compatflags2, COMPATF2_EMULATEMIKOPORTALS);
+CVAR (Flag, compat_transfersecret,		compatflags2, COMPATF2_TRANSFERSECRET);
 
 CVAR(Bool, vid_activeinbackground, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 
@@ -764,7 +972,7 @@ static uint32_t GetCaps()
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -798,6 +1006,7 @@ static void DrawPaletteTester(int paletteno)
 // Draws the fps counter, dot ticker, and palette debug.
 //
 //==========================================================================
+
 uint64_t LastFPS, LastMSCount;
 
 void CalcFps()
@@ -805,13 +1014,13 @@ void CalcFps()
 	static uint64_t LastMS = 0, LastSec = 0, FrameCount = 0, LastTic = 0;
 
 	uint64_t ms = screen->FrameTime;
-	uint64_t howlong = ms - LastMS;
+	uint64_t howlong = (ms - LastMS) / i_timescale;
 	if ((signed)howlong > 0) // do this only once per frame.
 	{
 		uint32_t thisSec = (uint32_t)(ms / 1000);
 		if (LastSec < thisSec)
 		{
-			LastFPS = FrameCount / (thisSec - LastSec);
+			LastFPS = FrameCount / (thisSec - LastSec) * i_timescale;
 			LastSec = thisSec;
 			FrameCount = 0;
 		}
@@ -874,7 +1083,6 @@ static void DrawRateStuff()
 
 static void DrawOverlays()
 {
-	NetUpdate ();
 	C_DrawConsole ();
 	M_Drawer ();
 	DrawRateStuff();
@@ -889,6 +1097,137 @@ static void End2DAndUpdate()
 	screen->Update();
 	twod->OnFrameDone();
 }
+
+
+class GraphBuffer
+{
+	TArray<float> buffer;
+	int index = 0;
+public:
+
+	inline GraphBuffer(int size) : buffer(size, true)
+	{
+		assert(size > 0);
+	}
+
+	inline void Push(float val)
+	{
+		buffer[index] = val;
+		index = (index + 1) % buffer.size();
+	}
+
+	inline const TArray<float>& GetData() const
+	{
+		return buffer;
+	}
+
+	inline int GetStartIndex() const
+	{
+		return index;
+	}
+};
+
+GraphBuffer renderTimeGraph(256);
+
+void RenderGraph(F2DDrawer *drawer, const GraphBuffer& buffer, DVector2 pos, DVector2 size, float yMax, uint32_t color, uint8_t alpha, const char* guideFormatStr)
+{
+	drawer->AddThickLine(DVector2(pos.X, pos.Y + size.Y / 2), DVector2(pos.X + size.X, pos.Y + size.Y / 2), size.Y, MAKEARGB(255, 0, 0, 0), alpha / 2);
+
+	FFont* font = ConFont;
+
+	FString str;
+
+	auto addGuideLine = [&](double y, double val) {
+		drawer->AddLine(DVector2(pos.X, pos.Y + y), DVector2(pos.X + size.X, pos.Y + y), nullptr, MAKEARGB(255, 255, 255, 255), alpha / 2);
+		str.Format(guideFormatStr, val);
+		DrawText(drawer, font, 0, pos.X + size.X, pos.Y + y - 4.0, str.GetChars(), 0);
+	};
+
+	for (int i = 1; i < 10; ++i)
+	{
+		addGuideLine(size.Y * double(i) / 10.0, double((10 - i) / 10.0f * yMax));
+	}
+
+	auto& data = buffer.GetData();
+	auto stepX = size.X / data.size();
+
+	auto calcYPos = [&](float y)
+	{
+		return pos.Y + size.Y * (1.0f - (y / yMax));
+	};
+
+	int startIndex = buffer.GetStartIndex();
+
+	DVector2 prev = DVector2(pos.X, calcYPos(data[startIndex]));
+
+	for (int i = 1; i < data.size(); ++i)
+	{
+		pos.X += stepX;
+		DVector2 next = DVector2(pos.X, calcYPos(data[(startIndex + i) % data.size()]));
+
+		drawer->AddLine(prev, next, nullptr, color, alpha);
+		prev = next;
+	}
+}
+
+int rendergraph_count = 0;
+
+ADD_RAWSTAT_ONOFF(rendergraph)
+{
+	int textScale = active_con_scale(drawer);
+	double width = (drawer->GetWidth() * 0.25) / textScale;
+	double height = (drawer->GetHeight() * 0.25) / textScale;
+	renderTimeGraph.Push(All.TimeMS() + Finish.TimeMS());
+	RenderGraph(drawer, renderTimeGraph,
+		DVector2(0, yoffset_bottom - height), // pos
+		DVector2(width, height), // size
+		20.0f, // ymax
+		MAKEARGB(255, 255, 255, 0), // color
+		255, // alpha
+		"%.1lfms"); // guideFormatStr
+	return height;
+}
+
+STAT_ON(rendergraph)
+{
+	doBench++;
+	rendergraph_count++;
+}
+
+STAT_OFF(rendergraph)
+{
+	doBench--;
+	rendergraph_count--;
+}
+
+ADD_RAWSTAT_ONOFF(rendergraph_center)
+{
+	if(rendergraph_count < 2)
+	{
+		renderTimeGraph.Push(All.TimeMS() + Finish.TimeMS());
+	}
+	RenderGraph(drawer, renderTimeGraph,
+		DVector2(drawer->GetWidth() * 0.25, drawer->GetHeight() * 0.25), // pos
+		DVector2(drawer->GetWidth() * 0.5, drawer->GetHeight() * 0.5), // size
+		20.0f, // ymax
+		MAKEARGB(255, 255, 255, 0), // color
+		255, // alpha
+		"%.1lfms"); // guideFormatStr
+	return 0;
+}
+
+STAT_ON(rendergraph_center)
+{
+	doBench++;
+	rendergraph_count++;
+}
+
+STAT_OFF(rendergraph_center)
+{
+	doBench--;
+	rendergraph_count--;
+}
+
 
 //==========================================================================
 //
@@ -908,10 +1247,14 @@ void D_Display ()
 	int wipe_type;
 	sector_t *viewsec;
 
+	GC::CheckGC();
+
+	SetDeltaTime();
+
 	if (nodrawers || screen == NULL)
 		return; 				// for comparative timing / profiling
-	
-	if (!AppActive && (screen->IsFullscreen() || !vid_activeinbackground))
+
+	if (!AppActive && !setmodeneeded && !vid_activeinbackground)
 	{
 		return;
 	}
@@ -921,7 +1264,7 @@ void D_Display ()
         return;
 #endif
 	cycle_t cycles;
-	
+
 	cycles.Reset();
 	cycles.Clock();
 
@@ -933,7 +1276,7 @@ void D_Display ()
 		players[consoleplayer].camera = players[consoleplayer].mo;
 	}
 
-    auto &vp = r_viewpoint;
+	auto &vp = r_viewpoint;
 	if (viewactive)
 	{
 		DAngle fov = DAngle::fromDeg(90.);
@@ -968,7 +1311,7 @@ void D_Display ()
 	}
 
 	// [RH] Allow temporarily disabling wipes
-	if (NoWipe || !CanWipe())
+	if (netgame || NoWipe || !CanWipe())
 	{
 		if (NoWipe > 0) NoWipe--;
 		wipestart = nullptr;
@@ -1008,10 +1351,10 @@ void D_Display ()
 	{
 		wipestart = nullptr;
 	}
-	
+
 	screen->FrameTime = I_msTimeFS();
 	TexAnim.UpdateAnimations(screen->FrameTime);
-	R_UpdateSky(screen->FrameTime);
+	R_UpdateSky(I_GetTimeFrac());
 	screen->BeginFrame();
 	twod->ClearClipRect();
 	if ((gamestate == GS_LEVEL || gamestate == GS_TITLELEVEL) && gametic != 0)
@@ -1019,7 +1362,7 @@ void D_Display ()
 		// [ZZ] execute event hook that we just started the frame
 		//E_RenderFrame();
 		//
-		
+
 		D_Render([&]()
 		{
 			viewsec = RenderView(&players[consoleplayer]);
@@ -1033,7 +1376,7 @@ void D_Display ()
 			{
 				primaryLevel->automap->Drawer ((hud_althud && viewheight == SCREENHEIGHT) ? viewheight : StatusBar->GetTopOfStatusbar());
 			}
-		
+
 			// for timing the statusbar code.
 			//cycle_t stb;
 			//stb.Reset();
@@ -1081,16 +1424,15 @@ void D_Display ()
 				M_Drawer ();
 				End2DAndUpdate ();
 				return;
-				
+
 			case GS_DEMOSCREEN:
 				D_PageDrawer ();
 				break;
-				
+
 		case GS_CUTSCENE:
 		case GS_INTRO:
 			ScreenJobDraw();
 			break;
-
 
 			default:
 				break;
@@ -1113,20 +1455,47 @@ void D_Display ()
 				VMCall(func, params, countof(params), &ret, 1);
 				skip = !!rv;
 			}
-			if ( !skip )
+			if (!skip)
 			{
-				auto tex = TexMan.GetGameTextureByName(gameinfo.PauseSign.GetChars(), true);
-				double x = (SCREENWIDTH - tex->GetDisplayWidth() * CleanXfac)/2 +
-					tex->GetDisplayLeftOffset() * CleanXfac;
-				DrawTexture(twod, tex, x, 4, DTA_CleanNoMove, true, TAG_DONE);
+				int pausePos = 0;
+				int maxWidth = twod->GetWidth() / CleanXfac;
+				if (gameinfo.UsePauseString)
+				{
+					FFont* font = BigFont;
+					FString pauseString = GStrings.GetString("PAUSE_STRING");
+					TArray<FBrokenLines> pLines = V_BreakLines(font, maxWidth, pauseString);
+					int y = 4;
+
+					for (auto& line : pLines)
+					{
+						DrawText(twod, font, CR_RED, (twod->GetWidth() - line.Width * CleanXfac) / 2, y,
+							line.Text.GetChars(), DTA_CleanNoMove, true, TAG_DONE);
+						y += font->GetHeight() * CleanYfac;
+					}
+					pausePos = y;
+				}
+				else
+				{
+					auto tex = TexMan.GetGameTextureByName(gameinfo.PauseSign.GetChars(), true);
+					double x = (SCREENWIDTH - tex->GetDisplayWidth() * CleanXfac) / 2 +
+						tex->GetDisplayLeftOffset() * CleanXfac;
+					DrawTexture(twod, tex, x, 4, DTA_CleanNoMove, true, TAG_DONE);
+					pausePos = tex->GetDisplayHeight() * CleanYfac + 4;
+				}
 				if (paused && multiplayer)
 				{
-					FFont *font = generic_ui? NewSmallFont : SmallFont;
-					FString pstring = GStrings.GetString("TXT_BY");
-					pstring.Substitute("%s", players[paused - 1].userinfo.GetName());
-					DrawText(twod, font, CR_RED,
-						(twod->GetWidth() - font->StringWidth(pstring)*CleanXfac) / 2,
-						(tex->GetDisplayHeight() * CleanYfac) + 4, pstring.GetChars(), DTA_CleanNoMove, true, TAG_DONE);
+					FFont *font = generic_ui ? NewSmallFont : SmallFont;
+					FString plrString = GStrings.GetString("TXT_BY");
+					plrString.Substitute("%s", players[paused - 1].userinfo.GetName());
+					TArray<FBrokenLines> txtbyLines = V_BreakLines(font, maxWidth, plrString);
+					int y = 4;
+
+					for (auto& line : txtbyLines)
+					{
+						DrawText(twod, font, CR_RED, (twod->GetWidth() - line.Width * CleanXfac) / 2, pausePos + y,
+							line.Text.GetChars(), DTA_CleanNoMove, true, TAG_DONE);
+						y += font->GetHeight() * CleanYfac;
+					}
 				}
 			}
 		}
@@ -1161,7 +1530,6 @@ void D_Display ()
 	}
 	else
 	{
-		NetUpdate();		// send out any new accumulation
 		PerformWipe(wipestart, screen->WipeEndScreen(), wipe_type, false, DrawOverlays);
 	}
 	cycles.Unclock();
@@ -1185,7 +1553,6 @@ void D_ErrorCleanup ()
 	Net_ClearBuffers ();
 	G_NewInit ();
 	M_ClearMenus ();
-	singletics = false;
 	playeringame[0] = 1;
 	players[0].playerstate = PST_LIVE;
 	gameaction = ga_fullconsole;
@@ -1263,33 +1630,18 @@ void D_DoomLoop ()
 			}
 			I_SetFrameTime();
 
-			// process one or more tics
-			if (singletics)
-			{
-				I_StartTic ();
-				D_ProcessEvents ();
-				G_BuildTiccmd (&netcmds[consoleplayer][maketic%BACKUPTICS]);
-				if (advancedemo)
-					D_DoAdvanceDemo ();
-				C_Ticker ();
-				M_Ticker ();
-				G_Ticker ();
-				// [RH] Use the consoleplayer's camera to update sounds
-				S_UpdateSounds (players[consoleplayer].camera);	// move positional sounds
-				gametic++;
-				maketic++;
-				GC::CheckGC ();
-				Net_NewMakeTic ();
-			}
-			else
-			{
-				TryRunTics (); // will run at least one tic
-			}
+			TryRunTics (); // will run at least one tic
 			// Update display, next frame, with current state.
 			I_StartTic ();
 			D_ProcessEvents();
 			D_Display ();
 			S_UpdateMusic();
+
+			if (gameloop_abort)
+			{
+				C_DoCommand("quickexit");
+			}
+
 			if (wantToRestart)
 			{
 				wantToRestart = false;
@@ -1300,7 +1652,7 @@ void D_DoomLoop ()
 		{
 			if (error.GetMessage ())
 			{
-				Printf (PRINT_NONOTIFY | PRINT_BOLD, "\n%s\n", error.GetMessage());
+				Printf (static_cast<PrintFlag>(PRINT_NONOTIFY | PRINT_BOLD), "\n%s\n", error.GetMessage());
 			}
 			D_ErrorCleanup ();
 		}
@@ -1308,14 +1660,14 @@ void D_DoomLoop ()
 		{
 			if (error.what())
 			{
-				Printf(PRINT_NONOTIFY | PRINT_BOLD, "\n%s\n", error.what());
+				Printf(static_cast<PrintFlag>(PRINT_NONOTIFY | PRINT_BOLD), "\n%s\n", error.what());
 			}
 			D_ErrorCleanup();
 		}
 		catch (CVMAbortException &error)
 		{
 			error.MaybePrintMessage();
-			Printf(PRINT_NONOTIFY | PRINT_BOLD, "%s", error.stacktrace.GetChars());
+			Printf(static_cast<PrintFlag>(PRINT_NONOTIFY | PRINT_BOLD), "%s", error.stacktrace.GetChars());
 			D_ErrorCleanup();
 		}
 	}
@@ -1600,7 +1952,6 @@ void D_DoAdvanceDemo (void)
 		break;
 	}
 
-
 	if (pagename.IsNotEmpty())
 	{
 		Page = TexMan.CheckForTexture(pagename.GetChars(), ETextureType::MiscPatch);
@@ -1800,7 +2151,7 @@ void ParseCVarInfo()
 	{
 		GameConfig->DoModSetup (gameinfo.ConfigName.GetChars());
 	}
-}	
+}
 
 //==========================================================================
 //
@@ -1810,7 +2161,7 @@ void ParseCVarInfo()
 //
 //==========================================================================
 
-bool ConsiderPatches (const char *arg)
+bool ConsiderPatches (const FArg arg)
 {
 	int i, argc;
 	FString *args;
@@ -1843,22 +2194,34 @@ FExecList *D_MultiExec (FArgs *list, FExecList *exec)
 	return exec;
 }
 
-static void GetCmdLineFiles(std::vector<std::string>& wadfiles)
+static void GetCmdLineFiles(std::vector<FileSys::ResourceName>& wadfiles, bool optional)
 {
 	FString *args;
-	int i, argc;
+	int i;
+	int argc;
 
-	argc = Args->CheckParmList("-file", &args);
+	argc = optional ? Args->CheckParmList(FArg_optfile, &args) : Args->CheckParmList(FArg_file, &args);
 
-	// [RL0] Check for array size to only add new wads
-	for (i = wadfiles.size(); i < argc; ++i)
+	assert(wadfiles.size() < INT_MAX);
+
+	// Check for array size to only add new wads, but only to skip over the non-optional
+	// ones we added earlier.
+	for (i = optional ? 0 : int(wadfiles.size()); i < argc; ++i)
 	{
-		D_AddWildFile(wadfiles, args[i].GetChars(), ".wad", GameConfig);
+		// Since optfiles shouldn't trigger the check but must still not be marked as optional
+		// for online purposes, any newly added files will need to be forcefully set to non-optional
+		// for the time being.
+		const size_t s = wadfiles.size();
+		D_AddWildFile(wadfiles, args[i].GetChars(), ".wad", GameConfig, optional);
+		if (wadfiles.size() > s)
+		{
+			for (size_t j = 0u; j < wadfiles.size() - s; ++j)
+				wadfiles[s + j].bOptional = false;
+		}
 	}
 }
 
-
-static FString ParseGameInfo(std::vector<std::string> &pwads, const char *fn, const char *data, int size)
+static FString ParseGameInfo(std::vector<FileSys::ResourceName> &pwads, const char *fn, const char *data, int size)
 {
 	FScanner sc;
 	FString iwad;
@@ -1867,7 +2230,7 @@ static FString ParseGameInfo(std::vector<std::string> &pwads, const char *fn, co
 
 	const char *lastSlash = strrchr (fn, '/');
 	if (lastSlash == NULL)
-	    lastSlash = strrchr (fn, ':');
+		lastSlash = strrchr (fn, ':');
 
 	sc.OpenMem("GAMEINFO", data, size);
 	while(sc.GetToken())
@@ -1875,7 +2238,7 @@ static FString ParseGameInfo(std::vector<std::string> &pwads, const char *fn, co
 		sc.TokenMustBe(TK_Identifier);
 		FString nextKey = sc.String;
 		sc.MustGetToken('=');
-		if (!nextKey.CompareNoCase("IWAD"))
+		if (!nextKey.CompareNoCase("IWAD") && !Args->CheckParm(FArg_showlauncher))
 		{
 			sc.MustGetString();
 			iwad = sc.String;
@@ -1900,11 +2263,11 @@ static FString ParseGameInfo(std::vector<std::string> &pwads, const char *fn, co
 				}
 				if (!DirEntryExists(checkpath.GetChars(), &isDir))
 				{
-					pos += D_AddFile(pwads, sc.String, true, pos, GameConfig);
+					pos += D_AddFile(pwads, sc.String, true, pos, GameConfig, false);
 				}
 				else
 				{
-					pos += D_AddFile(pwads, checkpath.GetChars(), true, pos, GameConfig);
+					pos += D_AddFile(pwads, checkpath.GetChars(), true, pos, GameConfig, false);
 				}
 			}
 			while (sc.CheckToken(','));
@@ -1962,9 +2325,9 @@ static FString ParseGameInfo(std::vector<std::string> &pwads, const char *fn, co
 			GameStartupInfo.LoadWidescreen = !!sc.Number;
 		}
 		else if (!nextKey.CompareNoCase("DISCORDAPPID"))
-		{
+		{ // TODO readd discordrpc with better library
 			sc.MustGetString();
-			GameStartupInfo.DiscordAppId = sc.String;
+			//GameStartupInfo.DiscordAppId = sc.String;
 		}
 		else if (!nextKey.CompareNoCase("STEAMAPPID"))
 		{
@@ -1989,10 +2352,10 @@ void GetReserved(LumpFilterInfo& lfi)
 	lfi.reservedFolders = { "flats/", "textures/", "hires/", "sprites/", "voxels/", "colormaps/", "acs/", "maps/", "voices/", "patches/", "graphics/", "sounds/", "music/",
 	"materials/", "models/", "fonts/", "brightmaps/" };
 	lfi.requiredPrefixes = { "mapinfo", "zmapinfo", "umapinfo", "gameinfo", "sndinfo", "sndseq", "sbarinfo", "menudef", "gldefs", "animdefs", "decorate", "zscript", "iwadinfo", "complvl", "terrain", "maps/" };
-	lfi.blockednames = { "*.bat", "*.exe", "__macosx/*", "*/__macosx/*" };
+	lfi.blockednames = { "*.bat", "*.exe", "__macosx/*", "*/__macosx/*", "*~" };
 }
 
-static FString CheckGameInfo(std::vector<std::string> & pwads)
+static FString CheckGameInfo(std::vector<FileSys::ResourceName>& pwads)
 {
 	FileSystem check;
 
@@ -2041,11 +2404,12 @@ static void D_DoomInit()
 	M_FindResponseFile ();
 
 	// Combine different file parameters with their pre-switch bits.
-	Args->CollectFiles("-deh", ".deh");
-	Args->CollectFiles("-bex", ".bex");
-	Args->CollectFiles("-exec", ".cfg");
-	Args->CollectFiles("-playdemo", ".lmp");
-	Args->CollectFiles("-file", NULL);	// anything left goes after -file
+	Args->CollectFiles(FArg_deh, ".deh");
+	Args->CollectFiles(FArg_bex, ".bex");
+	Args->CollectFiles(FArg_exec, ".cfg");
+	Args->CollectFiles(FArg_playdemo, ".lmp");
+	Args->CollectFiles(FArg_file, nullptr);	// anything left goes after -file
+	Args->CollectFiles(FArg_optfile, nullptr);
 
 	gamestate = GS_STARTUP;
 
@@ -2059,34 +2423,35 @@ static void D_DoomInit()
 //
 //==========================================================================
 
-static void AddAutoloadFiles(const char *autoname, std::vector<std::string>& allwads)
+static void AddAutoloadFiles(const char *autoname, std::vector<FileSys::ResourceName>& allwads)
 {
-	LumpFilterIWAD.Format("%s.", autoname);	// The '.' is appened to simplify parsing the string 
+	LumpFilterIWAD.Format("%s.", autoname);	// The '.' is appened to simplify parsing the string
 
 	// [SP] Dialog reaction - load lights.pk3 and brightmaps.pk3 based on user choices
-	if (!(gameinfo.flags & GI_SHAREWARE) && !(Args->CheckParm("-noextras")))
+	if (!(gameinfo.flags & GI_SHAREWARE) && !(Args->CheckParm(FArg_noextras)))
 	{
-		if ((GameStartupInfo.LoadLights == 1 || (GameStartupInfo.LoadLights != 0 && autoloadlights)) && !(Args->CheckParm("-nolights")))
+		if ((GameStartupInfo.LoadLights == 1 || (GameStartupInfo.LoadLights != 0 && autoloadlights)) && !(Args->CheckParm(FArg_nolights)))
 		{
 			const char *lightswad = BaseFileSearch ("lights.pk3", NULL, true, GameConfig);
 			if (lightswad)
-				D_AddFile (allwads, lightswad, true, -1, GameConfig);
+				D_AddFile (allwads, lightswad, true, -1, GameConfig, true);
 		}
-		if ((GameStartupInfo.LoadBrightmaps == 1 || (GameStartupInfo.LoadBrightmaps != 0 && autoloadbrightmaps)) && !(Args->CheckParm("-nobrightmaps")))
+		if ((GameStartupInfo.LoadBrightmaps == 1 || (GameStartupInfo.LoadBrightmaps != 0 && autoloadbrightmaps)) && !(Args->CheckParm(FArg_nobrightmaps)))
 		{
 			const char *bmwad = BaseFileSearch ("brightmaps.pk3", NULL, true, GameConfig);
 			if (bmwad)
-				D_AddFile (allwads, bmwad, true, -1, GameConfig);
+				D_AddFile (allwads, bmwad, true, -1, GameConfig, true);
 		}
-		if ((GameStartupInfo.LoadWidescreen == 1 || (GameStartupInfo.LoadWidescreen != 0 && autoloadwidescreen)) && !(Args->CheckParm("-nowidescreen")))
+		if ((GameStartupInfo.LoadWidescreen == 1 || (GameStartupInfo.LoadWidescreen != 0 && autoloadwidescreen)) && !(Args->CheckParm(FArg_nowidescreen)))
 		{
 			const char *wswad = BaseFileSearch ("game_widescreen_gfx.pk3", NULL, true, GameConfig);
 			if (wswad)
-				D_AddFile (allwads, wswad, true, -1, GameConfig);
+				D_AddFile (allwads, wswad, true, -1, GameConfig, true);
 		}
 	}
 
-	if (!(gameinfo.flags & GI_SHAREWARE) && !Args->CheckParm("-noautoload") && !disableautoload)
+	// Disable autoloading in netgames as we don't want people who are hosting/joining loading up random files.
+	if (!(gameinfo.flags & GI_SHAREWARE) && !Args->CheckParm(FArg_noautoload) && !disableautoload && !Args->CheckParm(FArg_host) && !Args->CheckParm(FArg_join))
 	{
 		FString file;
 
@@ -2097,8 +2462,8 @@ static void AddAutoloadFiles(const char *autoname, std::vector<std::string>& all
 		// it for something else, so this gets to stay here.
 		const char *wad = BaseFileSearch ("zvox.wad", NULL, false, GameConfig);
 		if (wad)
-			D_AddFile (allwads, wad, true, -1, GameConfig);
-	
+			D_AddFile (allwads, wad, true, -1, GameConfig, true);
+
 		// [RH] Add any .wad files in the skins directory
 #ifdef __unix__
 		file = SHARE_DIR;
@@ -2106,16 +2471,16 @@ static void AddAutoloadFiles(const char *autoname, std::vector<std::string>& all
 		file = progdir;
 #endif
 		file += "skins";
-		D_AddDirectory (allwads, file.GetChars(), "*.wad", GameConfig);
+		D_AddDirectory (allwads, file.GetChars(), "*.wad", GameConfig, true);
 
 #ifdef __unix__
-		FString skinDir = FStringf("%s/games/" GAMENAMELOWERCASE "/skins", GetDataPath());
+		FString skinDir = FStringf("%s/skins", M_GetAppDataPath(true).GetChars());
 		file = NicePath(skinDir.GetChars());
-		D_AddDirectory (allwads, file.GetChars(), "*.wad", GameConfig);
-#endif	
+		D_AddDirectory (allwads, file.GetChars(), "*.wad", GameConfig, true);
+#endif
 
 		// Add common (global) wads
-		D_AddConfigFiles(allwads, "Global.Autoload", "*.wad", GameConfig);
+		D_AddConfigFiles(allwads, "Global.Autoload", "*.wad", GameConfig, true);
 
 		ptrdiff_t len;
 		ptrdiff_t lastpos = -1;
@@ -2123,7 +2488,7 @@ static void AddAutoloadFiles(const char *autoname, std::vector<std::string>& all
 		while ((len = LumpFilterIWAD.IndexOf('.', lastpos+1)) > 0)
 		{
 			file = LumpFilterIWAD.Left(len) + ".Autoload";
-			D_AddConfigFiles(allwads, file.GetChars(), "*.wad", GameConfig);
+			D_AddConfigFiles(allwads, file.GetChars(), "*.wad", GameConfig, true);
 			lastpos = len;
 		}
 	}
@@ -2138,30 +2503,42 @@ static void AddAutoloadFiles(const char *autoname, std::vector<std::string>& all
 static void CheckCmdLine()
 {
 	int flags = dmflags;
+	int flags3 = dmflags3;
 	int p;
 	const char *v;
 
 	if (!batchrun) Printf ("Checking cmd-line parameters...\n");
-	if (Args->CheckParm ("-nomonsters"))	flags |= DF_NO_MONSTERS;
-	if (Args->CheckParm ("-respawn"))		flags |= DF_MONSTERS_RESPAWN;
-	if (Args->CheckParm ("-fast"))			flags |= DF_FAST_MONSTERS;
+	if (Args->CheckParm (FArg_nomonsters))	flags |= DF_NO_MONSTERS;
+	if (Args->CheckParm (FArg_respawn))		flags |= DF_MONSTERS_RESPAWN;
+	if (Args->CheckParm (FArg_fast))			flags |= DF_FAST_MONSTERS;
 
-	devparm = !!Args->CheckParm ("-devparm");
+	devparm = !!Args->CheckParm (FArg_devparm);
 
-	if (Args->CheckParm ("-altdeath"))
+	if (Args->CheckParm (FArg_altdeath))
 	{
 		deathmatch = 1;
 		flags |= DF_ITEMS_RESPAWN;
 	}
-	else if (Args->CheckParm ("-deathmatch"))
+	else if (Args->CheckParm (FArg_deathmatch))
 	{
 		deathmatch = 1;
 		flags |= DF_WEAPONS_STAY | DF_ITEMS_RESPAWN;
 	}
+	else if (Args->CheckParm(FArg_coop))
+	{
+		deathmatch = teamplay = 0;
+		flags |= DF_NO_COOP_WEAPON_SPAWN;
+		flags3 |= DF3_NO_PLAYER_CLIP | DF3_COOP_SHARE_KEYS | DF3_REMEMBER_LAST_WEAP;
+		// Hexen already has a bunch of custom coop items so let it handle it.
+		if (gameinfo.gametype != GAME_Hexen)
+			flags3 |= DF3_LOCAL_ITEMS;
+	}
 
 	dmflags = flags;
+	dmflags3 = flags3;
 
 	// get skill / episode / map from parms
+	setmap = false;
 	if (gameinfo.gametype != GAME_Hexen)
 	{
 		startmap = (gameinfo.flags & GI_MAPxx) ? "MAP01" : "E1M1";
@@ -2171,15 +2548,16 @@ static void CheckCmdLine()
 		startmap = "&wt@01";
 	}
 	autostart = StoredWarp.IsNotEmpty();
-				
-	const char *val = Args->CheckValue ("-skill");
+
+	setskill = -1;
+	const char *val = Args->CheckValue (FArg_skill);
 	if (val)
 	{
-		gameskill = val[0] - '1';
+		setskill = val[0] - '1';
 		autostart = true;
 	}
 
-	p = Args->CheckParm ("-warp");
+	p = Args->CheckParm (FArg_warp);
 	if (p && p < Args->NumArgs() - 1)
 	{
 		int ep, map;
@@ -2189,7 +2567,7 @@ static void CheckCmdLine()
 			ep = 1;
 			map = atoi (Args->GetArg(p+1));
 		}
-		else 
+		else
 		{
 			ep = atoi (Args->GetArg(p+1));
 			map = p < Args->NumArgs() - 2 ? atoi (Args->GetArg(p+2)) : 10;
@@ -2201,13 +2579,13 @@ static void CheckCmdLine()
 		}
 
 		startmap = CalcMapName (ep, map);
-		autostart = true;
+		autostart = setmap = true;
 	}
 
 	// [RH] Hack to handle +map. The standard console command line handler
 	// won't be able to handle it, so we take it out of the command line and set
 	// it up like -warp.
-	FString mapvalue = Args->TakeValue("+map");
+	FString mapvalue = Args->TakeValue(FArg_map);
 	if (mapvalue.IsNotEmpty())
 	{
 		if (!P_CheckMapData(mapvalue.GetChars()))
@@ -2217,17 +2595,17 @@ static void CheckCmdLine()
 		else
 		{
 			startmap = mapvalue;
-			autostart = true;
+			autostart = setmap = true;
 		}
 	}
 
 	if (devparm)
 	{
-		Printf ("%s", GStrings.GetString("D_DEVSTR"));
+		Printf ("%s\n", GStrings.GetString("D_DEVSTR"));
 	}
 
 	// turbo option  // [RH] (now a cvar)
-	v = Args->CheckValue("-turbo");
+	v = Args->CheckValue(FArg_turbo);
 	if (v != NULL)
 	{
 		double amt = atof(v);
@@ -2235,7 +2613,7 @@ static void CheckCmdLine()
 		turbo = (float)amt;
 	}
 
-	v = Args->CheckValue ("-timer");
+	v = Args->CheckValue (FArg_timer);
 	if (v)
 	{
 		double time = strtod (v, NULL);
@@ -2243,7 +2621,7 @@ static void CheckCmdLine()
 		timelimit = (float)time;
 	}
 
-	v = Args->CheckValue ("-avg");
+	v = Args->CheckValue (FArg_avg);
 	if (v)
 	{
 		Printf ("Austin Virtual Gaming: Levels will end after 20 minutes\n");
@@ -2262,16 +2640,63 @@ static void CheckCmdLine()
 		StartScreen->AppendStatusLine("Respawning...");
 	if (autostart)
 	{
-		FStringf temp("Warp to map %s, Skill %d ", startmap.GetChars(), gameskill + 1);
+		FStringf temp("Warp to map %s, Skill %d ", startmap.GetChars(), setskill + 1);
 		StartScreen->AppendStatusLine(temp.GetChars());
+	}
+}
+
+// Attempt to account for wads with episodes much better when playing online. Defaulting to MAP01 is sometimes
+// a really bad idea e.g. if a hub map is the actual start area.
+static void CheckEpisodeCmd()
+{
+	bool setEpisode = false;
+	int episode = 0;
+	auto v = Args->CheckValue(FArg_episode);
+	if (v != nullptr)
+	{
+		episode = atoi(v) - 1;
+		if (episode < 0 || episode >= AllEpisodes.SSize())
+		{
+			Printf("Invalid episode %s\n", v);
+			episode = 0;
+		}
+		else
+		{
+			setEpisode = true;
+		}
+	}
+
+	// If -warp or +map were already used, keep whatever existing value they had.
+	if (!setEpisode && setmap)
+		return;
+
+	startmap = AllEpisodes[episode].mEpisodeMap;
+	setmap = true;
+	if (setEpisode)
+		autostart = true;
+}
+
+static void CheckDefaultSkill()
+{
+	if (DefaultSkill >= 0)
+	{
+		// Change skill cvar default to this game's defaultskill
+		UCVarValue val;
+		val.Int = DefaultSkill;
+		gameskill->SetGenericRepDefault(val, CVAR_Int);
+	}
+
+	if (setskill >= 0)
+	{
+		// -skill was defined, use that instead.
+		gameskill = setskill;
 	}
 }
 
 static void NewFailure ()
 {
-    I_FatalError ("Failed to allocate memory from system heap");
+	I_FatalError ("Failed to allocate memory from system heap");
 }
-
 
 //==========================================================================
 //
@@ -2376,7 +2801,7 @@ static void RenameSprites(FileSystem &fileSystem, const TArray<FString>& deletel
 		}
 	}
 
-	renameAll = !!Args->CheckParm("-oldsprites") || nospriterename;
+	renameAll = !!Args->CheckParm(FArg_oldsprites) || nospriterename;
 
 	for (uint32_t i = 0; i < NumFiles; i++)
 	{
@@ -2453,6 +2878,7 @@ static void RenameSprites(FileSystem &fileSystem, const TArray<FString>& deletel
 // MD5 checksum for Unity version of NERVE.WAD: 4214c47651b63ee2257b1c2490a518c9 (3,821,966)
 //
 //==========================================================================
+
 void RenameNerve(FileSystem& fileSystem)
 {
 	if (gameinfo.gametype != GAME_Doom)
@@ -2640,7 +3066,6 @@ static void FindStrifeTeaserVoices(FileSystem& fileSystem)
 	}
 }
 
-
 static const char *DoomButtons[] =
 {
 	"am_panleft",
@@ -2691,6 +3116,23 @@ CUSTOM_CVAR(Int, mouse_capturemode, 1, CVAR_GLOBALCONFIG | CVAR_ARCHIVE)
 	}
 }
 
+CUSTOM_CVAR(Bool, vm_debug, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+{
+	if (vm_debug == false){
+		if (debugServer){
+			debugServer->Stop();
+			debugServer = nullptr;
+		}
+	} else {
+		// TODO: we wouldn't need to do this if we were able to recompile everything when it's enabled?
+		Printf("You must restart " GAMENAME " for this change to take effect.\n");
+		Printf("Note that enabling the debug server will disable JIT compilation.\n");
+	}
+	// TODO: save this to the config file?
+
+}
+
+CVAR(Int, vm_debug_port, 19021, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 
 void Mlook_ReleaseHandler()
 {
@@ -2784,14 +3226,13 @@ static bool System_CaptureModeInGame()
 
 static void System_PlayStartupSound(const char* sndname)
 {
-	S_Sound(CHAN_BODY, 0, sndname, 1, ATTN_NONE);
+	S_Sound(CHAN_BODY, CHANF_UI|(haptics_do_menus?CHANF_RUMBLE:CHANF_NORUMBLE), sndname, 1, ATTN_NONE);
 }
 
 static bool System_IsSpecialUI()
 {
 	return (generic_ui || !!log_vgafont || !!dlg_vgafont || ConsoleState != c_up || multiplayer ||
 		(menuactive == MENU_On && CurrentMenu && !CurrentMenu->IsKindOf("ConversationMenu")));
-
 }
 
 static bool System_DisableTextureFilter()
@@ -2923,7 +3364,6 @@ void System_CrashInfo(char* buffer, size_t bufflen, const char *lfstr)
 
 void System_M_Dim();
 
-
 static void PatchTextures()
 {
 	// The Hexen scripts use BLANK as a blank texture, even though it's really not.
@@ -2964,7 +3404,7 @@ static void CheckForHacks(BuildInfo& buildinfo)
 		buildinfo.Name[3] <= '3' &&
 		buildinfo.Height == 128 &&
 		buildinfo.Parts.Size() == 1)
-	{ 
+	{
 		// This must alter the size of both the texture image and the game texture.
 		buildinfo.Height = buildinfo.Parts[0].TexImage->GetImage()->GetHeight();
 		buildinfo.texture->SetSize(buildinfo.Width, buildinfo.Height);
@@ -3021,13 +3461,14 @@ static void FixWideStatusBar()
 //
 //==========================================================================
 
-static void Doom_CastSpriteIDToString(FString* a, unsigned int b) 
-{ 
-	*a = (b >= sprites.Size()) ? "TNT1" : sprites[b].name; 
+static void Doom_CastSpriteIDToString(FString* a, unsigned int b)
+{
+	*a = (b >= sprites.Size()) ? "TNT1" : sprites[b].name;
 }
 
-
 extern DThinker* NextToThink;
+
+void P_MarkRollbackObjects();
 
 static void GC_MarkGameRoots()
 {
@@ -3037,7 +3478,7 @@ static void GC_MarkGameRoots()
 		Level->Mark();
 
 	// Mark players.
-	for (int i = 0; i < MAXPLAYERS; i++)
+	for (unsigned int i = 0; i < MAXPLAYERS; i++)
 	{
 		if (playeringame[i])
 			players[i].PropagateMark();
@@ -3045,6 +3486,7 @@ static void GC_MarkGameRoots()
 
 	// NextToThink must not be freed while thinkers are ticking.
 	GC::Mark(NextToThink);
+	P_MarkRollbackObjects();
 }
 
 static void System_ToggleFullConsole()
@@ -3069,6 +3511,9 @@ static void System_HudScaleChanged()
 		StatusBar->SetScale();
 		setsizeneeded = true;
 	}
+
+	if (primaryLevel && primaryLevel->automap)
+		primaryLevel->automap->NewUIScale();
 }
 
 bool  CheckSkipGameOptionBlock(const char* str);
@@ -3122,15 +3567,25 @@ static int FileSystemPrintf(FSMessageLevel level, const char* fmt, ...)
 	}
 	return (int)text.Len();
 }
+
 //==========================================================================
 //
 // D_InitGame
 //
 //==========================================================================
 
-static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allwads, std::vector<std::string>& pwads)
+static int D_InitGame(const FIWADInfo* iwad_info, std::vector<FileSys::ResourceName>& allwads, std::vector<FileSys::ResourceName>& pwads)
 {
 	NetworkEntityManager::InitializeNetworkEntities();
+
+	bool dap_debugging = vm_debug;
+	if (Args->CheckValue(FArg_debug) || dap_debugging)
+	{
+		dap_debugging = true;
+		// disable vm_jit and vm_jit_aot when debugging
+		vm_jit = false;
+		vm_jit_aot = false;
+	}
 
 	if (!restart)
 	{
@@ -3144,7 +3599,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	gameinfo.nokeyboardcheats = iwad_info->nokeyboardcheats;
 	gameinfo.ConfigName = iwad_info->Configname;
 
-	const char *v = Args->CheckValue("-rngseed");
+	const char *v = Args->CheckValue(FArg_rngseed);
 	if (v)
 	{
 		rngseed = staticrngseed = atoi(v);
@@ -3157,7 +3612,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		use_staticrng = false;
 	}
 	srand(rngseed);
-		
+
 	FRandom::StaticClearRandom ();
 
 	FBaseCVar::DisableCallbacks();
@@ -3168,13 +3623,13 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	// Process automatically executed files
 	FExecList *exec;
 	FArgs *execFiles = new FArgs;
-	if (!(Args->CheckParm("-noautoexec")))
+	if (!(Args->CheckParm(FArg_noautoexec)))
 		GameConfig->AddAutoexec(execFiles, gameinfo.ConfigName.GetChars());
 	exec = D_MultiExec(execFiles, NULL);
 	delete execFiles;
 
 	// Process .cfg files at the start of the command line.
-	execFiles = Args->GatherFiles ("-exec");
+	execFiles = Args->GatherFiles (FArg_exec);
 	exec = D_MultiExec(execFiles, exec);
 	delete execFiles;
 
@@ -3212,8 +3667,6 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		lfi.gameTypeFilter.push_back(NewFilterName.GetChars());
 	}
 
-
-
 	GetReserved(lfi);
 
 	lfi.postprocessFunc = [&]()
@@ -3229,7 +3682,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		std::make_move_iterator(pwads.end())
 	);
 
-	bool allowduplicates = Args->CheckParm("-allowduplicates");
+	bool allowduplicates = Args->CheckParm(FArg_allowduplicates);
 	if (!fileSystem.InitMultipleFiles(allwads, &lfi, FileSystemPrintf, allowduplicates))
 	{
 		I_FatalError("FileSystem: no files found");
@@ -3246,7 +3699,9 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 
 	int max_progress = TexMan.GuesstimateNumTextures();
 	int per_shader_progress = 0;//screen->GetShaderCount()? (max_progress / 10 / screen->GetShaderCount()) : 0;
-	bool nostartscreen = batchrun || restart || Args->CheckParm("-join") || Args->CheckParm("-host") || Args->CheckParm("-norun");
+
+	bool norun = Args->CheckParm(FArg_norun);
+	bool nostartscreen = batchrun || restart || Args->CheckParm(FArg_join) || Args->CheckParm(FArg_host) || norun;
 
 	if (GameStartupInfo.Type == FStartupInfo::DefaultStartup)
 	{
@@ -3258,8 +3713,6 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 			GameStartupInfo.Type = FStartupInfo::StrifeStartup;
 	}
 
-	StartScreen = nostartscreen? nullptr : GetGameStartScreen(per_shader_progress > 0 ? max_progress * 10 / 9 : max_progress + 3);
-	
 	GameConfig->DoKeySetup(gameinfo.ConfigName.GetChars());
 
 	// Now that wads are loaded, define mod-specific cvars.
@@ -3273,10 +3726,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		exec = NULL;
 	}
 
-	if (!restart)
-		V_Init2();
-
-	// [RH] Initialize localizable strings. 
+	// [RH] Initialize localizable strings.
 	GStrings.LoadStrings(fileSystem, language);
 
 	V_InitFontColors ();
@@ -3296,24 +3746,12 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	}
 
 	TexMan.Init();
-	
-	if (!batchrun) Printf ("V_Init: allocate screen.\n");
-	if (!restart)
-	{
-		screen->CompileNextShader();
-		if (StartScreen != nullptr) StartScreen->Render();
-	}
-	else
-	{
-		// Update screen palette when restarting
-		screen->UpdatePalette();
-	}
 
 	// Base systems have been inited; enable cvar callbacks
 	FBaseCVar::EnableCallbacks ();
-	
+
 	// +compatmode cannot be used on the command line, so use this as a substitute
-	auto compatmodeval = Args->CheckValue("-compatmode");
+	auto compatmodeval = Args->CheckValue(FArg_compatmode);
 	if (compatmodeval)
 	{
 		compatmode = (int)strtoll(compatmodeval, nullptr, 10);
@@ -3322,7 +3760,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	if (!batchrun) Printf ("ST_Init: Init startup screen.\n");
 	if (!restart)
 	{
-		StartWindow = FStartupScreen::CreateInstance (TexMan.GuesstimateNumTextures() + 5);
+		StartWindow = FStartupScreen::CreateInstance(max_progress);
 	}
 	else
 	{
@@ -3341,6 +3779,8 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	// [RH] Parse through all loaded mapinfo lumps
 	if (!batchrun) Printf ("G_ParseMapInfo: Load map definitions.\n");
 	G_ParseMapInfo (iwad_info->MapInfo);
+	CheckDefaultSkill();
+	CheckEpisodeCmd();
 	MessageBoxClass = gameinfo.MessageBoxClass;
 	endoomName = gameinfo.Endoom;
 	menuBlurAmount = gameinfo.bluramount;
@@ -3352,18 +3792,19 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	if (!batchrun) Printf ("Texman.Init: Init texture manager.\n");
 	UpdateUpscaleMask();
 	SpriteFrames.Clear();
-	TexMan.AddTextures([]() 
-	{ 
-		StartWindow->Progress(); 
-		if (StartScreen) StartScreen->Progress(1); 
+	TexMan.AddTextures([]()
+	{
+		StartWindow->Progress();
+		if (StartScreen) StartScreen->Progress(1);
 	}, CheckForHacks, InitBuildTiles);
 	PatchTextures();
 	TexAnim.Init();
+	G_AddBoomHelpScreens();
 	C_InitConback(TexMan.CheckForTexture(gameinfo.BorderFlat.GetChars(), ETextureType::Flat), true, 0.25);
 
 	FixWideStatusBar();
 
-	StartWindow->Progress(); 
+	StartWindow->Progress();
 	if (StartScreen) StartScreen->Progress(1);
 	V_InitFonts();
 	InitDoomFonts();
@@ -3377,7 +3818,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	R_ParseTrnslate();
 	PClassActor::StaticInit ();
 	FBaseCVar::InitZSCallbacks ();
-	
+
 	Job_Init();
 
 	// [GRB] Initialize player class list
@@ -3392,7 +3833,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		I_FatalError ("No player classes defined");
 	}
 
-	StartWindow->Progress(); 
+	StartWindow->Progress();
 	if (StartScreen) StartScreen->Progress (1);
 
 	ParseGLDefs();
@@ -3400,7 +3841,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	if (!batchrun) Printf ("R_Init: Init %s refresh subsystem.\n", gameinfo.ConfigName.GetChars());
 	if (StartScreen) StartScreen->LoadingStatus ("Loading graphics", 0x3f);
 	if (StartScreen) StartScreen->Progress(1);
-	StartWindow->Progress(); 
+	StartWindow->Progress();
 	R_Init ();
 
 	if (!batchrun) Printf ("DecalLibrary: Load decals.\n");
@@ -3414,8 +3855,9 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	// [RH] Add any .deh and .bex files on the command line.
 	// If there are none, try adding any in the config file.
 	// Note that the command line overrides defaults from the config.
-
-	if ((ConsiderPatches("-deh") | ConsiderPatches("-bex")) == 0 &&
+	bool foundDeh = ConsiderPatches(FArg_deh);
+	bool foundBex = ConsiderPatches(FArg_bex);
+	if (!foundDeh && !foundBex &&
 		gameinfo.gametype == GAME_Doom && GameConfig->SetSection ("Doom.DefaultDehacked"))
 	{
 		const char *key;
@@ -3445,9 +3887,8 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	M_Init();
 	M_CreateGameMenus();
 
-
 	// clean up the compiler symbols which are not needed any longer.
-	RemoveUnusedSymbols();
+	if (!dap_debugging) RemoveUnusedSymbols();
 
 	InitActorNumsFromMapinfo();
 	InitSpawnablesFromMapinfo();
@@ -3455,9 +3896,9 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 
 	//Added by MC:
 	primaryLevel->BotInfo.getspawned.Clear();
-	
+
 	FString *args;
-	int argcount = Args->CheckParmList("-bots", &args);
+	int argcount = Args->CheckParmList(FArg_bots, &args);
 	for (int p = 0; p < argcount; ++p)
 	{
 		primaryLevel->BotInfo.getspawned.Push(args[p]);
@@ -3502,16 +3943,57 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		}
 	}
 
-	// [SP] Force vanilla transparency auto-detection to re-detect our game lumps now
-	UpdateVanillaTransparency();
-
 	// [RH] Lock any cvars that should be locked now that we're
 	// about to begin the game.
 	FBaseCVar::EnableNoSet ();
 
+	// [Sal] FIXME: The window used to be created much earlier.
+	//
+	// This makes more sense for the loading screen, but makes no sense
+	// for the netgame lobby. The lobby creates its own window, and takes
+	// up the main thread. This causes issues that range from annoying
+	// (like a black, uninteractable box in the background when playing
+	// a netgame), to destructive (like the GL context being clobbered
+	// on Linux and causing the game to crash).
+	//
+	// The solution for now is to simply create the window extremely late.
+	// This undoes most of the loading screen code, but improves stability
+	// in every other aspect.
+	//
+	// Since all of the loading screen code constantly checks for null,
+	// I've left it as is so it can be reused as a reference when it
+	// gets overhauled. There's some potential ways we could re-introduce
+	// the loading screen, but they all will be easier if we move away
+	// from ZWidgets first. (Either introducing a separate loading bar
+	// window, or see if we aren't using initializing OpenGL for the
+	// replacement widget framework, or clean up the code to handle
+	// swapping between multiple GL contexts)
+	if (!(restart || norun))
+		V_Init2();
+
+	if (!(batchrun || norun)) Printf ("V_Init: allocate screen.\n");
+	if (!(restart || norun))
+	{
+		screen->CompileNextShader();
+	}
+	else if(!norun)
+	{
+		// Update screen palette when restarting
+		screen->UpdatePalette();
+	}
+
+	StartScreen = nostartscreen? nullptr : GetGameStartScreen(per_shader_progress > 0 ? max_progress * 10 / 9 : max_progress + 3);
+	setmodeneeded = true;
+	if (StartScreen != nullptr) StartScreen->Render();
+
+	if (norun || batchrun)
+	{
+		return 1337; // special exit
+	}
+
 	// [RH] Run any saved commands from the command line or autoexec.cfg now.
 	gamestate = GS_FULLCONSOLE;
-	Net_NewMakeTic ();
+	Net_Initialize();
 	C_RunDelayedCommands();
 	gamestate = GS_STARTUP;
 
@@ -3522,7 +4004,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	if (!restart)
 	{
 		// start the apropriate game based on parms
-		auto v = Args->CheckValue ("-record");
+		auto v = Args->CheckValue (FArg_record);
 
 		if (v)
 		{
@@ -3530,13 +4012,10 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 			autostart = true;
 		}
 
-		S_Sound (CHAN_BODY, 0, "misc/startupdone", 1, ATTN_NONE);
+		S_Sound(CHAN_BODY, CHANF_UI|(haptics_do_menus?CHANF_RUMBLE:CHANF_NORUMBLE), "misc/startupdone", 1, ATTN_NONE);
+		if (!batchrun) Printf ("Init complete.\n");
 
-		if (Args->CheckParm("-norun") || batchrun)
-		{
-			return 1337; // special exit
-		}
-
+		StartWindow->Progress(max_progress);
 		if (StartScreen)
 		{
 			StartScreen->Progress(max_progress);	// advance progress bar to the end.
@@ -3559,7 +4038,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		UpdateVRModes();
 		Local_Job_Init();
 
-		v = Args->CheckValue ("-loadgame");
+		v = Args->CheckValue (FArg_loadgame);
 		if (v)
 		{
 			FString file = G_BuildSaveName(v);
@@ -3570,7 +4049,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 			G_LoadGame(file.GetChars());
 		}
 
-		v = Args->CheckValue("-playdemo");
+		v = Args->CheckValue(FArg_playdemo);
 		if (v != NULL)
 		{
 			singledemo = true;				// quit after one demo
@@ -3578,7 +4057,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		}
 		else
 		{
-			v = Args->CheckValue("-timedemo");
+			v = Args->CheckValue(FArg_timedemo);
 			if (v)
 			{
 				G_TimeDemo(v);
@@ -3590,7 +4069,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 					if (autostart || netgame)
 					{
 						// Do not do any screenwipes when autostarting a game.
-						if (!Args->CheckParm("-warpwipe"))
+						if (!Args->CheckParm(FArg_warpwipe))
 						{
 							NoWipe = TICRATE;
 						}
@@ -3603,10 +4082,11 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 							AddCommandString(StoredWarp.GetChars());
 							StoredWarp = "";
 						}
+						gameaction = ga_mapwarp;
 					}
 					else
 					{
-						if (multiplayer || cl_nointros || Args->CheckParm("-nointro"))
+						if (multiplayer || cl_nointros || Args->CheckParm(FArg_nointro))
 						{
 							D_StartTitle();
 						}
@@ -3637,6 +4117,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 	staticEventManager.OnEngineInitialize();
 	return 0;
 }
+
 //==========================================================================
 //
 // D_DoomMain
@@ -3679,7 +4160,7 @@ static int D_DoomMain_Internal (void)
 		nullptr,
 		CheckSkipGameOptionBlock,
 		System_ConsoleToggled,
-		nullptr, 
+		nullptr,
 		nullptr,
 		System_ToggleFullConsole,
 		System_StartCutscene,
@@ -3696,12 +4177,11 @@ static int D_DoomMain_Internal (void)
 		System_DisableAnisotropicFiltering
 	};
 
-	
 	std::set_new_handler(NewFailure);
-	const char *batchout = Args->CheckValue("-errorlog");
+	const char *batchout = Args->CheckValue(FArg_errorlog);
 
 	D_DoomInit();
-	
+
 	// [RH] Make sure zdoom.pk3 is always loaded,
 	// as it contains magic stuff we need.
 	wad = BaseFileSearch(BASEWAD, NULL, true, GameConfig);
@@ -3713,10 +4193,32 @@ static int D_DoomMain_Internal (void)
 	InitWidgetResources(wad);
 
 	C_InitConsole(80*8, 25*8, false);
-	I_DetectOS();
+
+	Printf(
+		"%s version %s\nBuild: %s dated %s\nOS: %s\n",
+		GAMENAME,
+		GetVersionString(),
+		BACKEND,
+		GetGitTime(),
+		I_DetectOS().GetChars()
+	);
+
+	bool wantsVersion = Args->CheckParm(FArg_version)
+		|| Args->CheckParm(FArg_v);
+	bool wantsHelp = Args->CheckParm(FArg_help)
+		|| Args->CheckParm(FArg_h)
+		|| Args->CheckParm(FArg_help_all)
+		|| Args->CheckParm(FArg_doshelp);
+
+	if (wantsVersion || wantsHelp)
+	{
+		if (wantsHelp)
+			FArgs::PrintHelpMessage(Args->CheckParm(FArg_help_all));
+		return 0;
+	}
 
 	// +logfile gets checked too late to catch the full startup log in the logfile so do some extra check for it here.
-	FString logfile = Args->TakeValue("+logfile");
+	FString logfile = Args->TakeValue(FArg_logfile);
 	if (logfile.IsNotEmpty())
 	{
 		execLogfile(logfile.GetChars());
@@ -3734,8 +4236,6 @@ static int D_DoomMain_Internal (void)
 		Printf("\n");
 	}
 
-	Printf("%s version %s\n", GAMENAME, GetVersionString());
-
 	extern void D_ConfirmSendStats();
 	D_ConfirmSendStats();
 
@@ -3747,6 +4247,12 @@ static int D_DoomMain_Internal (void)
 
 	// Now that we have the IWADINFO, initialize the autoload ini sections.
 	GameConfig->DoAutoloadSetup(iwad_man);
+
+	bool should_debug = vm_debug;
+	const char * debug_port_arg = Args->CheckValue(FArg_debug);
+	if (debug_port_arg) {
+		should_debug = true;
+	}
 
 	// reinit from here
 
@@ -3766,30 +4272,33 @@ static int D_DoomMain_Internal (void)
 			iwad_man = new FIWadManager(basewad.GetChars(), optionalwad.GetChars());
 		}
 
-		// Load zdoom.pk3 alone so that we can get access to the internal gameinfos before 
+		// Load zdoom.pk3 alone so that we can get access to the internal gameinfos before
 		// the IWAD is known.
 
-		std::vector<std::string> pwads;
-		GetCmdLineFiles(pwads);
+		std::vector<FileSys::ResourceName> pwads;
+		GetCmdLineFiles(pwads, false);
 		FString iwad = CheckGameInfo(pwads);
 
 		// The IWAD selection dialogue does not show in fullscreen so if the
 		// restart is initiated without a defined IWAD assume for now that it's not going to change.
 		if (iwad.IsEmpty()) iwad = lastIWAD;
 
-		std::vector<std::string> allwads;
-		
+		std::vector<FileSys::ResourceName> allwads;
+
 		const FIWADInfo *iwad_info = iwad_man->FindIWAD(allwads, iwad.GetChars(), basewad.GetChars(), optionalwad.GetChars());
-
-		GetCmdLineFiles(pwads); // [RL0] Update with files passed on the launcher extra args
-
 		if (!iwad_info) return 0;	// user exited the selection popup via cancel button.
+
+		GetCmdLineFiles(pwads, false); // [RL0] Update with files passed on the launcher extra args
+		// For now these need to remain verifiable over the network.
+		GetCmdLineFiles(pwads, true);
+
 		if ((iwad_info->flags & GI_SHAREWARE) && pwads.size() > 0)
 		{
-			I_FatalError ("You cannot -file with the shareware version. Register!");
+			I_FatalError ("You cannot -file or -optfile with the shareware version. Register!");
 		}
 		lastIWAD = iwad;
 
+		/*
 		if (GameStartupInfo.DiscordAppId.GetChars())
 		{
 			const char* check = GameStartupInfo.DiscordAppId.GetChars();
@@ -3805,8 +4314,9 @@ static int D_DoomMain_Internal (void)
 				index++;
 			}
 			if (failedcheck)
-				GameStartupInfo.DiscordAppId = '\0';
+				GameStartupInfo.DiscordAppId = "";
 		}
+		*/
 
 		if (GameStartupInfo.SteamAppId.GetChars())
 		{
@@ -3823,7 +4333,7 @@ static int D_DoomMain_Internal (void)
 				index++;
 			}
 			if (failedcheck)
-				GameStartupInfo.SteamAppId = '\0';
+				GameStartupInfo.SteamAppId = "";
 		}
 
 		int ret = D_InitGame(iwad_info, allwads, pwads);
@@ -3837,8 +4347,24 @@ static int D_DoomMain_Internal (void)
 
 		D_DoAnonStats();
 		I_UpdateWindowTitle();
+
+		// Launch debug server if enabled
+		if (should_debug) {
+			debugServer = std::make_unique<DebugServer::DebugServer>();
+			int debug_port = vm_debug_port.get()->ToInt();
+			if (should_debug) {
+				if (debug_port_arg) {
+					debug_port = atoi(debug_port_arg);
+				}
+			}
+			if (debug_port > 65535 || debug_port < 0) {
+				I_FatalError("Invalid debug port %d (must be between 0 and 65535)", debug_port);
+			}
+			debugServer->Listen(debug_port);
+		}
+
 		D_DoomLoop ();		// this only returns if a 'restart' CCMD is given.
-		// 
+		//
 		// Clean up after a restart
 		//
 
@@ -3849,8 +4375,34 @@ static int D_DoomMain_Internal (void)
 	while (1);
 }
 
+void SignalHandler(int signal)
+{
+	if (gameloop_abort)
+	{
+		Printf("Received signal %d, exiting\n", signal);
+		exit(0);
+	}
+	else
+	{
+		Printf("Received signal %d, shutting down\n", signal);
+		gameloop_abort = true;
+	}
+}
+
 int GameMain()
 {
+	// On Windows, prefer the native win32 backend.
+	// On other platforms, use SDL until the other backends are more mature.
+	auto zwidget = DisplayBackend::TryCreateWin32();
+	if (!zwidget)
+		zwidget = DisplayBackend::TryCreateSDL2();
+	if (!zwidget)
+	{
+		fprintf(stderr, "Unable to create init zwidget\n");
+		return -1;
+	}
+	DisplayBackend::Set(std::move(zwidget));
+
 	int ret = 0;
 	GameTicRate = TICRATE;
 	I_InitTime();
@@ -3894,7 +4446,10 @@ int GameMain()
 	M_SaveDefaultsFinal();
 	DeleteStartupScreen();
 	C_UninitCVars(); // must come last so that nothing will access the CVARs anymore after deletion.
-	CloseWidgetResources();
+	if(ret != 1337)
+	{
+		CloseWidgetResources();
+	}
 	delete Args;
 	Args = nullptr;
 	return ret;
@@ -3908,6 +4463,11 @@ int GameMain()
 
 void D_Cleanup()
 {
+	if (debugServer)
+	{
+		debugServer->Stop();
+		debugServer = nullptr;
+	}
 	if (demorecording)
 	{
 		G_CheckDemoStatus();
@@ -3928,9 +4488,9 @@ void D_Cleanup()
 	// clean up game state
 	D_ErrorCleanup ();
 	P_Shutdown();
-	
+
 	M_SaveDefaults(NULL);			// save config before the restart
-	
+
 	// delete all data that cannot be left until reinitialization
 	CleanSWDrawer();
 	V_ClearFonts();					// must clear global font pointers
@@ -3946,24 +4506,24 @@ void D_Cleanup()
 	LightDefaults.DeleteAndClear();			// this can leak heap memory if it isn't cleared.
 	TexAnim.DeleteAll();
 	TexMan.DeleteAll();
-	
+
 	// delete GameStartupInfo data
 	GameStartupInfo.Name = "";
 	GameStartupInfo.BkColor = GameStartupInfo.FgColor = GameStartupInfo.Type = 0;
 	GameStartupInfo.LoadWidescreen = GameStartupInfo.LoadLights = GameStartupInfo.LoadBrightmaps = -1;
-	GameStartupInfo.DiscordAppId = "";
+	//GameStartupInfo.DiscordAppId = "";
 	GameStartupInfo.SteamAppId = "";
-		
+
 	GC::FullGC();					// clean up before taking down the object list.
-	
+
 	// Delete the reference to the VM functions here which were deleted and will be recreated after the restart.
 	AutoSegs::ActionFunctons.ForEach([](AFuncDesc *afunc)
 	{
 		*(afunc->VMPointer) = NULL;
 	});
-	
+
 	GC::DelSoftRootHead();
-	
+
 	for (auto& p : players)
 	{
 		p.PendingWeapon = nullptr;
@@ -3971,11 +4531,11 @@ void D_Cleanup()
 	PClassActor::AllActorClasses.Clear();
 	ScriptUtil::Clear();
 	PClass::StaticShutdown();
-	
+
 	GC::FullGC();					// perform one final garbage collection after shutdown
-	
+
 	assert(GC::Root == nullptr);
-	
+
 	restart++;
 	PClass::bShutdown = false;
 	PClass::bVMOperational = false;
@@ -3993,23 +4553,26 @@ void D_Cleanup()
 UNSAFE_CCMD(debug_restart)
 {
 	// remove command line args that would get in the way during restart
-	Args->RemoveArgs("-iwad");
-	Args->RemoveArgs("-deh");
-	Args->RemoveArgs("-bex");
-	Args->RemoveArgs("-playdemo");
-	Args->RemoveArgs("-file");
-	Args->RemoveArgs("-altdeath");
-	Args->RemoveArgs("-deathmatch");
-	Args->RemoveArgs("-skill");
-	Args->RemoveArgs("-savedir");
-	Args->RemoveArgs("-xlat");
-	Args->RemoveArgs("-oldsprites");
+
+	Args->RemoveArgs(FArg_iwad);
+	Args->RemoveArgs(FArg_deh);
+	Args->RemoveArgs(FArg_bex);
+	Args->RemoveArgs(FArg_playdemo);
+	Args->RemoveArgs(FArg_file);
+	Args->RemoveArgs(FArg_optfile);
+	Args->RemoveArgs(FArg_altdeath);
+	Args->RemoveArgs(FArg_deathmatch);
+	Args->RemoveArgs(FArg_coop);
+	Args->RemoveArgs(FArg_skill);
+	Args->RemoveArgs(FArg_savedir);
+	Args->RemoveArgs(FArg_xlat);
+	Args->RemoveArgs(FArg_oldsprites);
 
 	if (argv.argc() > 1)
 	{
 		for (int i = 1; i<argv.argc(); i++)
 		{
-			Args->AppendArg(argv[i]);
+			Args->AppendRawArg(argv[i]);
 		}
 	}
 
@@ -4040,7 +4603,6 @@ void I_UpdateWindowTitle()
 		titlestr = GameStartupInfo.Name;
 		break;
 	default:
-		I_UpdateDiscordPresence(false, NULL, GameStartupInfo.DiscordAppId.GetChars(), GameStartupInfo.SteamAppId.GetChars());
 		I_SetWindowTitle(NULL);
 		return;
 	}
@@ -4070,10 +4632,6 @@ void I_UpdateWindowTitle()
 		}
 	}
 	*dstp = 0;
-	if (i_discordrpc)
-		I_UpdateDiscordPresence(true, copy.Data(), GameStartupInfo.DiscordAppId.GetChars(), GameStartupInfo.SteamAppId.GetChars());
-	else
-		I_UpdateDiscordPresence(false, nullptr, nullptr, nullptr);
 	I_SetWindowTitle(copy.Data());
 }
 
@@ -4089,7 +4647,7 @@ CCMD(fs_dir)
 		auto fnid = fileSystem.GetResourceId(i);
 		auto length = fileSystem.FileLength(i);
 		bool hidden = fileSystem.FindFile(fn1) != i;
-		Printf(PRINT_HIGH | PRINT_NONOTIFY, "%s%-64s %-15s (%5d) %10d %s %s\n", hidden ? TEXTCOLOR_RED : TEXTCOLOR_UNTRANSLATED, fn1, fns, fnid, length, container, hidden ? "(h)" : "");
+		Printf(PRINT_NONOTIFY, "%s%-64s %-15s (%5d) %10ld %s %s\n", hidden ? TEXTCOLOR_RED : TEXTCOLOR_UNTRANSLATED, fn1, fns, fnid, length, container, hidden ? "(h)" : "");
 	}
 }
 
@@ -4100,6 +4658,36 @@ CCMD(type)
 	if (lump >= 0)
 	{
 		auto data = fileSystem.ReadFile(lump);
-		Printf("%.*s\n", data.size(), data.string());
+		Printf("%.*s\n", static_cast<int>(data.size()), data.string());
 	}
+}
+
+void PrintVRAM_ATI(FString &out);
+void PrintVRAM_NV(FString &out);
+//void PrintVRAM_VK(FString &out);
+ADD_STAT(vram)
+{
+	// TODO also grab total AMD gpu memory on windows with WGL_AMD_gpu_association (https://registry.khronos.org/OpenGL/extensions/AMD/WGL_AMD_gpu_association.txt / https://registry.khronos.org/OpenGL/extensions/MESA/GLX_MESA_query_renderer.txt)
+	// (because of GL_NVX_gpu_memory_info, nvidia on windows and linux in general (mesa implements the extension for all GPUs) doesn't need it since it returns total memory as well, not just free memory)
+
+	FString out = "";
+	if(screen->HasNVidiaVRAMExt())
+	{
+		PrintVRAM_NV(out);
+	}
+	else if(screen->HasATIVRAMExt())
+	{
+		PrintVRAM_ATI(out);
+	}
+#if 0
+	else if(screen->HasVulkanVRAMExt())
+	{
+		PrintVRAM_VK(out); // TODO implement for vulkan
+	}
+#endif
+	else
+	{
+		out = "No VRAM info available for current GPU";
+	}
+	return out;
 }

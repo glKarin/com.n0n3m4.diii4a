@@ -111,6 +111,12 @@ android {
             println "[idTech4Amm]: Strip library debug symbols"
         }
     }
+
+    android {
+        buildFeatures {
+            buildConfig true
+        }
+    }
 }
 
 dependencies {

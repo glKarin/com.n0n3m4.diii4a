@@ -1,17 +1,56 @@
+/*
+** serializer.h
+**
+**
+**
+**---------------------------------------------------------------------------
+**
+** Copyright 2016 Christoph Oelckers
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
+**
+** SPDX-License-Identifier: GPL-3.0-or-later
+**
+**---------------------------------------------------------------------------
+**
+** Code written prior to 2026 is also licensed under:
+**
+** SPDX-License-Identifier: BSD-3-Clause
+**
+**---------------------------------------------------------------------------
+**
+*/
+
 #ifndef __SERIALIZER_H
 #define __SERIALIZER_H
 
 #include <stdint.h>
 #include <type_traits>
+
+#include "bonecomponents.h"
+#include "dictionary.h"
+#include "fs_decompress.h"
+#include "name.h"
+#include "palentry.h"
 #include "tarray.h"
 #include "tflags.h"
 #include "vectors.h"
-#include "palentry.h"
-#include "name.h"
-#include "dictionary.h"
-#include "bonecomponents.h"
 
-extern bool save_full;
+#include "rapidjson/stringbuffer.h"
+
+struct FWriterBuffer {
+	rapidjson::StringBuffer buffer;
+	FWriterBuffer() : buffer(rapidjson::StringBuffer {}) {}
+	FWriterBuffer(rapidjson::StringBuffer buffer) : buffer(std::move(buffer)) {}
+};
+
+struct FReaderAllocator {
+	rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator> buffer;
+	FReaderAllocator() : buffer({}) {}
+	FReaderAllocator(char* userBuffer, size_t len) : buffer({ userBuffer, len }) {}
+	FReaderAllocator(rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator> buffer) : buffer(std::move(buffer)) {}
+	void Clear() { buffer.Clear(); }
+};
 
 struct FWriter;
 struct FReader;
@@ -22,6 +61,7 @@ union FRenderStyle;
 class DObject;
 class FTextureID;
 struct FTranslationID;
+struct BoneOverride;
 
 inline bool nullcmp(const void *buffer, size_t length)
 {
@@ -65,7 +105,7 @@ struct FunctionPointerValue
 
 class FSerializer
 {
-
+	bool bPredictionBackup = false; // This serializer is currently storing rollback data and not save data.
 public:
 	FWriter *w = nullptr;
 	FReader *r = nullptr;
@@ -74,6 +114,7 @@ public:
 	unsigned ArraySize();
 	void WriteKey(const char *key);
 	void WriteObjects();
+	void WriteObjectsTo(TArray<TObjPtr<DObject*>>& to, TArray<DObject*>* fullSerialize = nullptr);
 
 private:
 	virtual void CloseReaderCustom() {}
@@ -84,23 +125,30 @@ public:
 		mErrors = 0;	// The destructor may not throw an exception so silence the error checker.
 		Close();
 	}
+	inline bool IsRollback() const { return bPredictionBackup; }
+	bool MarkRollbackObject(DObject* obj);
 	void SetUniqueSoundNames() { soundNamesAreUnique = true; }
-	bool OpenWriter(bool pretty = true);
-	bool OpenReader(const char *buffer, size_t length);
-	bool OpenReader(FileSys::FCompressedBuffer *input);
+	bool OpenWriter(bool pretty = true, bool predicting = false);
+	bool OpenWriter(FWriterBuffer buffer, bool pretty = true, bool predicting = false);
+	bool OpenReader(const char *buffer, size_t length, bool predicting = false);
+	bool OpenReader(FReaderAllocator allocator, const char *buffer, size_t length, bool predicting = false);
+	bool OpenReader(FileSys::FCompressedBuffer *input, bool predicting = false);
 	void Close();
+	FWriterBuffer CloseAndGetBuffer();
+	void ReadObjectsFrom(TArray<TObjPtr<DObject*>>& from);
 	void ReadObjects(bool hubtravel);
 	bool BeginObject(const char *name);
 	void EndObject();
 	bool HasKey(const char* name);
+	bool IsInt(const char* name);
 	bool HasObject(const char* name);
 	bool IsKeyNull(const char* name);
 	bool BeginArray(const char *name);
 	void EndArray();
 	unsigned GetSize(const char *group);
 	const char *GetKey();
-	const char *GetOutput(unsigned *len = nullptr);
-	FileSys::FCompressedBuffer GetCompressedOutput();
+	const char *GetOutput(unsigned *len = nullptr, TArray<TObjPtr<DObject*>>* objs = nullptr, TArray<DObject*>* fullSerialize = nullptr);
+	FileSys::FCompressedBuffer GetCompressedOutput(TArray<TObjPtr<DObject*>>* objs = nullptr, TArray<DObject*>* fullSerialize = nullptr);
 	// The sprite serializer is a special case because it is needed by the VM to handle its 'spriteid' type.
 	virtual FSerializer &Sprite(const char *key, int32_t &spritenum, int32_t *def);
 	// This is only needed by the type system.
@@ -126,6 +174,7 @@ public:
 	}
 
 	bool canSkip() const;
+	bool canWrite(DObject* obj) const;
 
 	template<class T>
 	FSerializer &operator()(const char *key, T &obj)
@@ -136,19 +185,19 @@ public:
 	template<class T>
 	FSerializer &operator()(const char *key, T &obj, T &def)
 	{
-		return Serialize(*this, key, obj, save_full? nullptr : &def);
+		return Serialize(*this, key, obj, &def);
 	}
 
 	template<class T>
 	FSerializer& operator()(const char* key, T& obj, T* def)
 	{
-		return Serialize(*this, key, obj, !def || save_full ? nullptr : def);
+		return Serialize(*this, key, obj, !def ? nullptr : def);
 	}
 
 	template<class T>
 	FSerializer &Array(const char *key, T *obj, int count, bool fullcompare = false)
 	{
-		if (!save_full && fullcompare && isWriting() && nullcmp(obj, count * sizeof(T)))
+		if (!IsRollback() && fullcompare && isWriting() && nullcmp(obj, count * sizeof(T)))
 		{
 			return *this;
 		}
@@ -169,10 +218,16 @@ public:
 		return *this;
 	}
 
+	template<class T, size_t count>
+	FSerializer &Array(const char *key, std::array<T, count> &obj, bool fullcompare = false)
+	{
+		return Array(key, obj.data(), static_cast<int>(count), fullcompare);
+	}
+
 	template<class T>
 	FSerializer &Array(const char *key, T *obj, T *def, int count, bool fullcompare = false)
 	{
-		if (!save_full && fullcompare && isWriting() && key != nullptr && def != nullptr && !memcmp(obj, def, count * sizeof(T)))
+		if (!IsRollback() && fullcompare && isWriting() && key != nullptr && def != nullptr && !memcmp(obj, def, count * sizeof(T)))
 		{
 			return *this;
 		}
@@ -229,7 +284,9 @@ public:
 	FString mLumpName;
 };
 
+#if !defined(__sun) || !defined(__sun__)
 FSerializer& Serialize(FSerializer& arc, const char* key, char& value, char* defval);
+#endif
 
 FSerializer &Serialize(FSerializer &arc, const char *key, bool &value, bool *defval);
 FSerializer &Serialize(FSerializer &arc, const char *key, int64_t &value, int64_t *defval);
@@ -253,6 +310,8 @@ FSerializer &Serialize(FSerializer &arc, const char *key, struct AnimModelOverri
 FSerializer &Serialize(FSerializer &arc, const char *key, ModelAnim &ao, ModelAnim *def);
 FSerializer &Serialize(FSerializer &arc, const char *key, ModelAnimFrame &ao, ModelAnimFrame *def);
 FSerializer &Serialize(FSerializer& arc, const char* key, FTranslationID& value, FTranslationID* defval);
+FSerializer &Serialize(FSerializer& arc, const char* key, BoneOverride& value, BoneOverride* defval);
+FSerializer &Serialize(FSerializer& arc, const char* key, TRS& value, TRS* defval);
 
 void SerializeFunctionPointer(FSerializer &arc, const char *key, FunctionPointerValue *&p);
 
@@ -275,8 +334,8 @@ FSerializer &Serialize(FSerializer &arc, const char *key, std::pair<A, B> &value
 	return arc;
 }
 
-template<class T, class TT>
-FSerializer &Serialize(FSerializer &arc, const char *key, TArray<T, TT> &value, TArray<T, TT> *def)
+template<class T>
+FSerializer &Serialize(FSerializer &arc, const char *key, TArray<T> &value, TArray<T> *def)
 {
 	if (arc.isWriting())
 	{
@@ -326,7 +385,7 @@ FSerializer& Serialize(FSerializer& arc, const char* key, TPointer<T>& value, TP
 }
 
 
-template<int size> 
+template<int size>
 FSerializer& Serialize(FSerializer& arc, const char* key, FixedBitArray<size>& value, FixedBitArray<size>* def)
 {
 	return arc.SerializeMemory(key, value.Storage(), value.StorageSize());
@@ -347,6 +406,16 @@ inline FSerializer &Serialize(FSerializer &arc, const char *key, DVector3 &p, DV
 	return arc.Array<double>(key, &p[0], def? &(*def)[0] : nullptr, 3, true);
 }
 
+inline FSerializer &Serialize(FSerializer &arc, const char *key, DVector4 &p, DVector4 *def)
+{
+	return arc.Array<double>(key, &p[0], def? &(*def)[0] : nullptr, 4, true);
+}
+
+inline FSerializer& Serialize(FSerializer& arc, const char* key, DQuaternion& p, DQuaternion* def)
+{
+	return arc.Array<double>(key, &p[0], def ? &(*def)[0] : nullptr, 4, true);
+}
+
 inline FSerializer &Serialize(FSerializer &arc, const char *key, DRotator &p, DRotator *def)
 {
 	return arc.Array<DAngle>(key, &p[0], def? &(*def)[0] : nullptr, 3, true);
@@ -358,6 +427,11 @@ inline FSerializer &Serialize(FSerializer &arc, const char *key, DVector2 &p, DV
 }
 
 inline FSerializer& Serialize(FSerializer& arc, const char* key, FVector4& p, FVector4* def)
+{
+	return arc.Array<float>(key, &p[0], def ? &(*def)[0] : nullptr, 4, true);
+}
+
+inline FSerializer& Serialize(FSerializer& arc, const char* key, FQuaternion& p, FQuaternion* def)
 {
 	return arc.Array<float>(key, &p[0], def ? &(*def)[0] : nullptr, 4, true);
 }

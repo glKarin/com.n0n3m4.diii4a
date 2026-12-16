@@ -1,24 +1,19 @@
-// 
-//---------------------------------------------------------------------------
-//
-// Copyright(C) 2000-2016 Christoph Oelckers
-// All rights reserved.
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Lesser General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Lesser General Public License for more details.
-//
-// You should have received a copy of the GNU Lesser General Public License
-// along with this program.  If not, see http://www.gnu.org/licenses/
-//
-//--------------------------------------------------------------------------
-//
+/*
+** hw_walls.cpp
+**
+**
+**
+**---------------------------------------------------------------------------
+**
+** Copyright 2000-2016 Christoph Oelckers
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
+**
+** SPDX-License-Identifier: GPL-3.0-or-later
+**
+**---------------------------------------------------------------------------
+**
+*/
 
 #include "p_local.h"
 #include "p_lnspec.h"
@@ -44,6 +39,7 @@
 #include "hw_renderstate.h"
 #include "hw_skydome.h"
 #include "hw_walldispatcher.h"
+#include "m_round.h"
 
 
 void SetGlowPlanes(FRenderState &state, const secplane_t& top, const secplane_t& bottom)
@@ -83,9 +79,13 @@ void SetSplitPlanes(FRenderState& state, const secplane_t& top, const secplane_t
 
 void HWWall::RenderWall(FRenderState &state, int textured)
 {
-	bool ditherT = (type == RENDERWALL_BOTTOM) && (seg->sidedef->Flags & WALLF_DITHERTRANS_BOTTOM);
-	ditherT |= (type == RENDERWALL_TOP) && (seg->sidedef->Flags & WALLF_DITHERTRANS_TOP);
-	ditherT = ditherT || (seg->sidedef->Flags & WALLF_DITHERTRANS_MID);
+	bool ditherT = false;
+	if (seg->sidedef != nullptr)
+	{
+		ditherT = (type == RENDERWALL_BOTTOM) && (seg->sidedef->Flags & WALLF_DITHERTRANS_BOTTOM);
+		ditherT |= (type == RENDERWALL_TOP) && (seg->sidedef->Flags & WALLF_DITHERTRANS_TOP);
+		ditherT = ditherT || (seg->sidedef->Flags & WALLF_DITHERTRANS_MID);
+	}
 	if (ditherT)
 	{
 		state.SetEffect(EFF_DITHERTRANS);
@@ -113,7 +113,7 @@ void HWWall::RenderWall(FRenderState &state, int textured)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -137,7 +137,7 @@ void HWWall::RenderFogBoundary(HWWallDispatcher*di, FRenderState &state)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::RenderMirrorSurface(HWWallDispatcher*di, FRenderState &state)
@@ -180,7 +180,7 @@ void HWWall::RenderMirrorSurface(HWWallDispatcher*di, FRenderState &state)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -218,7 +218,7 @@ void HWWall::RenderTexturedWall(HWWallDispatcher*di, FRenderState &state, int rf
 	// Test code, could be reactivated as a compatibility option in the unlikely event that some old vanilla map eve needs it.
 	if (hw_npottest)
 	{
-		int32_t size = xs_CRoundToInt(texture->GetDisplayHeight());
+		int32_t size = RoundHalfEven(texture->GetDisplayHeight());
 		int32_t size2;
 		for (size2 = 1; size2 < size; size2 += size2) {}
 		if (size == size2)
@@ -303,7 +303,7 @@ void HWWall::RenderTexturedWall(HWWallDispatcher*di, FRenderState &state, int rf
 
 			if (low1 < ztop[0] || low2 < ztop[1])
 			{
-				int thisll = (*lightlist)[i].caster != nullptr ? hw_ClampLight(*(*lightlist)[i].p_lightlevel) : lightlevel;
+				int thisll = (*lightlist)[i].caster != nullptr ? RescaleLightLevel(*(*lightlist)[i].p_lightlevel) : lightlevel;
 				FColormap thiscm;
 				thiscm.FadeColor = Colormap.FadeColor;
 				thiscm.FogDensity = Colormap.FogDensity;
@@ -331,7 +331,7 @@ void HWWall::RenderTexturedWall(HWWallDispatcher*di, FRenderState &state, int rf
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -358,7 +358,7 @@ void HWWall::RenderTranslucentWall(HWWallDispatcher*di, FRenderState &state)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::DrawWall(HWWallDispatcher*di, FRenderState &state, bool translucent)
@@ -424,82 +424,140 @@ void HWWall::SetupLights(HWDrawInfo*di, FDynLightData &lightdata)
 	auto normal = glseg.Normal();
 	p.Set(normal, -normal.X * glseg.x1 - normal.Z * glseg.y1);
 
-	FLightNode *node;
-	if (seg->sidedef == NULL)
-	{
-		node = NULL;
-	}
-	else if (!(seg->sidedef->Flags & WALLF_POLYOBJ))
-	{
-		node = seg->sidedef->lighthead;
-	}
-	else if (sub)
+	if ((seg->sidedef->Flags & WALLF_POLYOBJ) && sub)
 	{
 		// Polobject segs cannot be checked per sidedef so use the subsector instead.
-		node = sub->section->lighthead;
-	}
-	else node = NULL;
-
-	// Iterate through all dynamic lights which touch this wall and render them
-	while (node)
-	{
-		if (node->lightsource->IsActive() && !node->lightsource->DontLightMap())
+		if (di->Level->lightlists.flat_dlist.SSize() > sub->section->Index())
 		{
-			iter_dlight++;
-
-			DVector3 posrel = node->lightsource->PosRelative(seg->frontsector->PortalGroup);
-			float x = posrel.X;
-			float y = posrel.Y;
-			float z = posrel.Z;
-			float dist = fabsf(p.DistToPoint(x, z, y));
-			float radius = node->lightsource->GetRadius();
-			float scale = 1.0f / ((2.f * radius) - dist);
-			FVector3 fn, pos;
-
-			if (radius > 0.f && dist < radius)
+			TMap<FDynamicLight *, std::unique_ptr<FLightNode>>::Iterator it(di->Level->lightlists.flat_dlist[sub->section->Index()]);
+			TMap<FDynamicLight *, std::unique_ptr<FLightNode>>::Pair *pair;
+			while (it.NextPair(pair))
 			{
-				FVector3 nearPt, up, right;
+				auto node = pair->Value.get();
+				if (!node) continue;
 
-				pos = { x, z, y };
-				fn = p.Normal();
-
-				fn.GetRightUp(right, up);
-
-				FVector3 tmpVec = fn * dist;
-				nearPt = pos + tmpVec;
-
-				FVector3 t1;
-				int outcnt[4]={0,0,0,0};
-				texcoord tcs[4];
-
-				// do a quick check whether the light touches this polygon
-				for(int i=0;i<4;i++)
+				if (node->lightsource->IsActive() && !node->lightsource->DontLightMap())
 				{
-					t1 = FVector3(&vtx[i*3]);
-					FVector3 nearToVert = t1 - nearPt;
-					tcs[i].u = ((nearToVert | right) * scale) + 0.5f;
-					tcs[i].v = ((nearToVert | up) * scale) + 0.5f;
+					iter_dlight++;
 
-					if (tcs[i].u<0) outcnt[0]++;
-					if (tcs[i].u>1) outcnt[1]++;
-					if (tcs[i].v<0) outcnt[2]++;
-					if (tcs[i].v>1) outcnt[3]++;
+					DVector3 posrel = node->lightsource->PosRelative(seg->frontsector->PortalGroup);
+					float x = posrel.X;
+					float y = posrel.Y;
+					float z = posrel.Z;
+					float dist = fabsf(p.DistToPoint(x, z, y));
+					float radius = node->lightsource->GetRadius();
+					float scale = 1.0f / ((2.f * radius) - dist);
+					FVector3 fn, pos;
 
-				}
-				if (outcnt[0]!=4 && outcnt[1]!=4 && outcnt[2]!=4 && outcnt[3]!=4) 
-				{
-					draw_dlight += GetLight(lightdata, seg->frontsector->PortalGroup, p, node->lightsource, true);
+					if (radius > 0.f && dist < radius)
+					{
+						FVector3 nearPt, up, right;
+
+						pos = { x, z, y };
+						fn = p.Normal();
+
+						fn.GetRightUp(right, up);
+
+						FVector3 tmpVec = fn * dist;
+						nearPt = pos + tmpVec;
+
+						FVector3 t1;
+						int outcnt[4]={0,0,0,0};
+						texcoord tcs[4];
+
+						// do a quick check whether the light touches this polygon
+						for(int i=0;i<4;i++)
+						{
+							t1 = FVector3(&vtx[i*3]);
+							FVector3 nearToVert = t1 - nearPt;
+							tcs[i].u = ((nearToVert | right) * scale) + 0.5f;
+							tcs[i].v = ((nearToVert | up) * scale) + 0.5f;
+
+							if (tcs[i].u<0) outcnt[0]++;
+							if (tcs[i].u>1) outcnt[1]++;
+							if (tcs[i].v<0) outcnt[2]++;
+							if (tcs[i].v>1) outcnt[3]++;
+
+						}
+						if (outcnt[0]!=4 && outcnt[1]!=4 && outcnt[2]!=4 && outcnt[3]!=4)
+						{
+							draw_dlight += GetLight(lightdata, seg->frontsector->PortalGroup, p, node->lightsource, true);
+						}
+					}
 				}
 			}
 		}
-		node = node->nextLight;
 	}
+	else
+	{
+		if (di->Level->lightlists.wall_dlist.SSize() > seg->sidedef->Index())
+		{
+			TMap<FDynamicLight *, std::unique_ptr<FLightNode>>::Iterator it(di->Level->lightlists.wall_dlist[seg->sidedef->Index()]);
+			TMap<FDynamicLight *, std::unique_ptr<FLightNode>>::Pair *pair;
+			while (it.NextPair(pair))
+			{
+				auto node = pair->Value.get();
+				if (!node) continue;
+
+				if (node->lightsource->IsActive() && !node->lightsource->DontLightMap())
+				{
+					iter_dlight++;
+
+					DVector3 posrel = node->lightsource->PosRelative(seg->frontsector->PortalGroup);
+					float x = posrel.X;
+					float y = posrel.Y;
+					float z = posrel.Z;
+					float dist = fabsf(p.DistToPoint(x, z, y));
+					float radius = node->lightsource->GetRadius();
+					float scale = 1.0f / ((2.f * radius) - dist);
+					FVector3 fn, pos;
+
+					if (radius > 0.f && dist < radius)
+					{
+						FVector3 nearPt, up, right;
+
+						pos = { x, z, y };
+						fn = p.Normal();
+
+						fn.GetRightUp(right, up);
+
+						FVector3 tmpVec = fn * dist;
+						nearPt = pos + tmpVec;
+
+						FVector3 t1;
+						int outcnt[4]={0,0,0,0};
+						texcoord tcs[4];
+
+						// do a quick check whether the light touches this polygon
+						for(int i=0;i<4;i++)
+						{
+							t1 = FVector3(&vtx[i*3]);
+							FVector3 nearToVert = t1 - nearPt;
+							tcs[i].u = ((nearToVert | right) * scale) + 0.5f;
+							tcs[i].v = ((nearToVert | up) * scale) + 0.5f;
+
+							if (tcs[i].u<0) outcnt[0]++;
+							if (tcs[i].u>1) outcnt[1]++;
+							if (tcs[i].v<0) outcnt[2]++;
+							if (tcs[i].v>1) outcnt[3]++;
+
+						}
+						if (outcnt[0]!=4 && outcnt[1]!=4 && outcnt[2]!=4 && outcnt[3]!=4)
+						{
+							draw_dlight += GetLight(lightdata, seg->frontsector->PortalGroup, p, node->lightsource, true);
+						}
+					}
+				}
+			}
+		}
+	}
+
 	dynlightindex = screen->mLights->UploadLights(lightdata);
 }
 
 
 const char HWWall::passflag[] = {
-	0,		//RENDERWALL_NONE,             
+	0,		//RENDERWALL_NONE,
 	1,		//RENDERWALL_TOP,              // unmasked
 	1,		//RENDERWALL_M1S,              // unmasked
 	2,		//RENDERWALL_M2S,              // depends on render and texture settings
@@ -513,7 +571,7 @@ const char HWWall::passflag[] = {
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::PutWall(HWWallDispatcher *di, bool translucent)
@@ -584,14 +642,14 @@ void HWWall::PutWall(HWWallDispatcher *di, bool translucent)
 
 	lightlist = nullptr;
 	// make sure that following parts of the same linedef do not get this one's vertex and lighting info.
-	vertcount = 0;	
+	vertcount = 0;
 	dynlightindex = -1;
 	flags &= ~HWF_TRANSLUCENT;
 }
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -644,7 +702,7 @@ void HWWall::PutPortal(HWWallDispatcher *di, int ptype, int plane)
 			break;
 
 		case PORTALTYPE_PLANEMIRROR:
-			if (ddi->Viewpoint.IsOrtho() ? (ddi->Viewpoint.ViewVector3D.dot(planemirror->Normal()) < 0)
+			if (ddi->Viewpoint.bDoOrtho ? (ddi->Viewpoint.ViewVector3D.dot(planemirror->Normal()) < 0)
 				: (portalState.PlaneMirrorMode * planemirror->fC() <= 0))
 			{
 				planemirror = portalState.UniquePlaneMirrors.Get(planemirror);
@@ -727,7 +785,7 @@ void HWWall::Put3DWall(HWWallDispatcher *di, lightlist_t * lightlist, bool trans
 	// only modify the light di->Level-> if it doesn't originate from the seg's frontsector. This is to account for light transferring effects
 	if (lightlist->p_lightlevel != &seg->sidedef->sector->lightlevel)
 	{
-		lightlevel = hw_ClampLight(*lightlist->p_lightlevel);
+		lightlevel = RescaleLightLevel(*lightlist->p_lightlevel);
 	}
 	// relative light won't get changed here. It is constant across the entire wall.
 
@@ -863,13 +921,13 @@ void HWWall::SplitWall(HWWallDispatcher *di, sector_t * frontsector, bool transl
 	{
 		for(i=0;i<lightlist.Size()-1;i++)
 		{
-			if (i<lightlist.Size()-1) 
+			if (i<lightlist.Size()-1)
 			{
 				secplane_t &p = lightlist[i+1].plane;
 				maplightbottomleft = p.ZatPoint(glseg.x1,glseg.y1);
 				maplightbottomright= p.ZatPoint(glseg.x2,glseg.y2);
 			}
-			else 
+			else
 			{
 				maplightbottomright = maplightbottomleft = -32000;
 			}
@@ -917,17 +975,17 @@ void HWWall::SplitWall(HWWallDispatcher *di, sector_t * frontsector, bool transl
 				flags |= HWF_NOSPLITUPPER;
 				ztop[0]=copyWall1.zbottom[0]=maplightbottomleft;
 				ztop[1]=copyWall1.zbottom[1]=maplightbottomright;
-				tcs[UPLFT].v=copyWall1.tcs[LOLFT].v=copyWall1.tcs[UPLFT].v+ 
+				tcs[UPLFT].v=copyWall1.tcs[LOLFT].v=copyWall1.tcs[UPLFT].v+
 					(maplightbottomleft-copyWall1.ztop[0])*(copyWall1.tcs[LOLFT].v-copyWall1.tcs[UPLFT].v)/(zbottom[0]-copyWall1.ztop[0]);
-				tcs[UPRGT].v=copyWall1.tcs[LORGT].v=copyWall1.tcs[UPRGT].v+ 
+				tcs[UPRGT].v=copyWall1.tcs[LORGT].v=copyWall1.tcs[UPRGT].v+
 					(maplightbottomright-copyWall1.ztop[1])*(copyWall1.tcs[LORGT].v-copyWall1.tcs[UPRGT].v)/(zbottom[1]-copyWall1.ztop[1]);
-				lightuv[UPLFT].v=copyWall1.lightuv[LOLFT].v=copyWall1.lightuv[UPLFT].v+ 
+				lightuv[UPLFT].v=copyWall1.lightuv[LOLFT].v=copyWall1.lightuv[UPLFT].v+
 					(maplightbottomleft-copyWall1.ztop[0])*(copyWall1.lightuv[LOLFT].v-copyWall1.lightuv[UPLFT].v)/(zbottom[0]-copyWall1.ztop[0]);
-				lightuv[UPRGT].v=copyWall1.lightuv[LORGT].v=copyWall1.lightuv[UPRGT].v+ 
+				lightuv[UPRGT].v=copyWall1.lightuv[LORGT].v=copyWall1.lightuv[UPRGT].v+
 					(maplightbottomright-copyWall1.ztop[1])*(copyWall1.lightuv[LORGT].v-copyWall1.lightuv[UPRGT].v)/(zbottom[1]-copyWall1.ztop[1]);
 				copyWall1.Put3DWall(di, &lightlist[i], translucent);
 			}
-			if (ztop[0]==zbottom[0] && ztop[1]==zbottom[1]) 
+			if (ztop[0]==zbottom[0] && ztop[1]==zbottom[1])
 			{
 				//::SplitWall.Unclock();
 				goto out;
@@ -948,7 +1006,7 @@ out:
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 bool HWWall::DoHorizon(HWWallDispatcher *di, seg_t * seg,sector_t * fs, vertex_t * v1,vertex_t * v2)
@@ -976,7 +1034,7 @@ bool HWWall::DoHorizon(HWWallDispatcher *di, seg_t * seg,sector_t * fs, vertex_t
 			else
 			{
 				hi.plane.GetFromSector(fs, sector_t::ceiling);
-				hi.lightlevel = hw_ClampLight(fs->GetCeilingLight());
+				hi.lightlevel = RescaleLightLevel(fs->GetCeilingLight());
 				hi.colormap = fs->Colormap;
 				hi.specialcolor = fs->SpecialColors[sector_t::ceiling];
 
@@ -984,7 +1042,7 @@ bool HWWall::DoHorizon(HWWallDispatcher *di, seg_t * seg,sector_t * fs, vertex_t
 				{
 					light = P_GetPlaneLight(fs, &fs->ceilingplane, true);
 
-					if (!(fs->GetFlags(sector_t::ceiling) & PLANEF_ABSLIGHTING)) hi.lightlevel = hw_ClampLight(*light->p_lightlevel);
+					if (!(fs->GetFlags(sector_t::ceiling) & PLANEF_ABSLIGHTING)) hi.lightlevel = RescaleLightLevel(*light->p_lightlevel);
 					hi.colormap.CopyLight(light->extra_colormap);
 				}
 
@@ -1005,7 +1063,7 @@ bool HWWall::DoHorizon(HWWallDispatcher *di, seg_t * seg,sector_t * fs, vertex_t
 			else
 			{
 				hi.plane.GetFromSector(fs, sector_t::floor);
-				hi.lightlevel = hw_ClampLight(fs->GetFloorLight());
+				hi.lightlevel = RescaleLightLevel(fs->GetFloorLight());
 				hi.colormap = fs->Colormap;
 				hi.specialcolor = fs->SpecialColors[sector_t::floor];
 
@@ -1013,7 +1071,7 @@ bool HWWall::DoHorizon(HWWallDispatcher *di, seg_t * seg,sector_t * fs, vertex_t
 				{
 					light = P_GetPlaneLight(fs, &fs->floorplane, false);
 
-					if (!(fs->GetFlags(sector_t::floor) & PLANEF_ABSLIGHTING)) hi.lightlevel = hw_ClampLight(*light->p_lightlevel);
+					if (!(fs->GetFlags(sector_t::floor) & PLANEF_ABSLIGHTING)) hi.lightlevel = RescaleLightLevel(*light->p_lightlevel);
 					hi.colormap.CopyLight(light->extra_colormap);
 				}
 
@@ -1035,7 +1093,7 @@ static float ZeroLightmapUVs[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 bool HWWall::SetWallCoordinates(seg_t * seg, FTexCoordInfo *tci, float texturetop,
@@ -1045,7 +1103,7 @@ bool HWWall::SetWallCoordinates(seg_t * seg, FTexCoordInfo *tci, float textureto
 	//
 	// set up texture coordinate stuff
 	//
-	// 
+	//
 	float l_ul;
 	float texlength;
 
@@ -1210,11 +1268,11 @@ void HWWall::CheckTexturePosition(FTexCoordInfo *tci)
 	{
 		if (tcs[UPLFT].v < tcs[UPRGT].v)
 		{
-			sub = float(xs_FloorToInt(tcs[UPLFT].v));
+			sub = float(RoundDown(tcs[UPLFT].v));
 		}
 		else
 		{
-			sub = float(xs_FloorToInt(tcs[UPRGT].v));
+			sub = float(RoundDown(tcs[UPRGT].v));
 		}
 		tcs[UPLFT].v -= sub;
 		tcs[UPRGT].v -= sub;
@@ -1231,11 +1289,11 @@ void HWWall::CheckTexturePosition(FTexCoordInfo *tci)
 	{
 		if (tcs[LOLFT].v < tcs[LORGT].v)
 		{
-			sub = float(xs_FloorToInt(tcs[LOLFT].v));
+			sub = float(RoundDown(tcs[LOLFT].v));
 		}
 		else
 		{
-			sub = float(xs_FloorToInt(tcs[LORGT].v));
+			sub = float(RoundDown(tcs[LORGT].v));
 		}
 		tcs[UPLFT].v -= sub;
 		tcs[UPRGT].v -= sub;
@@ -1253,7 +1311,7 @@ void HWWall::CheckTexturePosition(FTexCoordInfo *tci)
 	// This intentionally only tests the seg's frontsector.
 	if (seg->frontsector->special == GLSector_Skybox)
 	{
-		sub = (float)xs_FloorToInt(tcs[UPLFT].u);
+		sub = (float)RoundDown(tcs[UPLFT].u);
 		tcs[UPLFT].u -= sub;
 		tcs[UPRGT].u -= sub;
 		tcs[LOLFT].u -= sub;
@@ -1322,7 +1380,7 @@ void HWWall::DoTexture(HWWallDispatcher *di, int _type,seg_t * seg, int peg,
 	float floatceilingref = ceilingrefheight + tci.RowOffset(seg->sidedef->GetTextureYOffset(texpos));
 	if (peg) floatceilingref += tci.mRenderHeight - flh - v_offset;
 
-	if (!SetWallCoordinates(seg, &tci, floatceilingref, topleft, topright, bottomleft, bottomright, 
+	if (!SetWallCoordinates(seg, &tci, floatceilingref, topleft, topright, bottomleft, bottomright,
 							seg->sidedef->GetTextureXOffset(texpos), skew)) return;
 
 	if (seg->linedef->special == Line_Mirror && _type == RENDERWALL_M1S && gl_mirrors && !(di->Level->ib_compatflags & BCOMPATF_NOMIRRORS))
@@ -1347,7 +1405,7 @@ void HWWall::DoTexture(HWWallDispatcher *di, int _type,seg_t * seg, int peg,
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -1356,7 +1414,7 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 						  sector_t * realfront, sector_t * realback,
 						  float fch1, float fch2, float ffh1, float ffh2,
 						  float bch1, float bch2, float bfh1, float bfh2, float zalign, float skew)
-								
+
 {
 	FTexCoordInfo tci;
 	float topleft,bottomleft,topright,bottomright;
@@ -1426,8 +1484,8 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 				topright = max(bch2,fch2);
 			}
 		}
-		else if ((bch1>fch1 || bch2>fch2) && 
-				 (seg->frontsector->GetTexture(sector_t::ceiling)!=skyflatnum || seg->backsector->GetTexture(sector_t::ceiling)==skyflatnum)) 
+		else if ((bch1>fch1 || bch2>fch2) &&
+				 (seg->frontsector->GetTexture(sector_t::ceiling)!=skyflatnum || seg->backsector->GetTexture(sector_t::ceiling)==skyflatnum))
 				 // (!((bch1<=fch1 && bch2<=fch2) || (bch1>=fch1 && bch2>=fch2)))
 		{
 			// Use the higher plane and let the geometry clip the extruding part
@@ -1440,7 +1498,7 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 			topleft = min(bch1,fch1);
 			topright = min(bch2,fch2);
 		}
-		
+
 		//
 		//
 		// Set up the bottom
@@ -1466,7 +1524,7 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 			bottomleft = max(bfh1,ffh1);
 			bottomright = max(bfh2,ffh2);
 		}
-		
+
 		//
 		//
 		// if we don't need a fog sheet let's clip away some unnecessary parts of the polygon
@@ -1502,7 +1560,7 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 	//
 	// set up texture coordinate stuff
 	//
-	// 
+	//
 	float t_ofs = seg->sidedef->GetTextureXOffset(side_t::mid);
 
 	if (texture)
@@ -1513,12 +1571,12 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 		if (t_ofs >= 0)
 		{
 			float div = t_ofs / texwidth;
-			t_ofs = (div - xs_FloorToInt(div)) * texwidth;
+			t_ofs = (div - RoundDown(div)) * texwidth;
 		}
 		else
 		{
 			float div = (-t_ofs) / texwidth;
-			t_ofs = texwidth - (div - xs_FloorToInt(div)) * texwidth;
+			t_ofs = texwidth - (div - RoundDown(div)) * texwidth;
 		}
 
 
@@ -1528,7 +1586,7 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 
 		float textureoffset = tci.TextureOffset(t_ofs);
 		int righttex = int(textureoffset) + seg->sidedef->TexelLength;
-		
+
 		if ((textureoffset == 0 && righttex <= tci.mRenderWidth) ||
 			(textureoffset >= 0 && righttex == tci.mRenderWidth))
 		{
@@ -1560,7 +1618,7 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 	//
 	// draw fog sheet if required
 	//
-	// 
+	//
 	if (drawfogboundary)
 	{
 		flags |= HWF_NOSPLITUPPER|HWF_NOSPLITLOWER;
@@ -1568,7 +1626,7 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 		auto savetex = texture;
 		texture = NULL;
 		PutWall(di, true);
-		if (!savetex) 
+		if (!savetex)
 		{
 			flags &= ~(HWF_NOSPLITUPPER|HWF_NOSPLITLOWER);
 			return;
@@ -1582,8 +1640,9 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 	//
 	// set up alpha blending
 	//
-	// 
-	if (seg->linedef->alpha != 0)
+	//
+	bool sideHasAlpha = seg->sidedef->HasAlpha();
+	if (sideHasAlpha || seg->linedef->alpha != 0)
 	{
 		bool translucent = false;
 
@@ -1591,13 +1650,13 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 		{
 		case 0:
 			RenderStyle=STYLE_Translucent;
-			alpha = seg->linedef->alpha;
+			alpha = sideHasAlpha ? seg->sidedef->alpha : seg->linedef->alpha;
 			translucent =alpha < 1. || (texture && texture->GetTranslucency());
 			break;
 
 		case ML_ADDTRANS:
 			RenderStyle=STYLE_Add;
-			alpha = seg->linedef->alpha;
+			alpha = sideHasAlpha ? seg->sidedef->alpha : seg->linedef->alpha;
 			translucent=true;
 			break;
 		}
@@ -1685,7 +1744,7 @@ void HWWall::DoMidTexture(HWWallDispatcher *di, seg_t * seg, bool drawfogboundar
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::BuildFFBlock(HWWallDispatcher *di, seg_t * seg, F3DFloor * rover, int roverIndex,
@@ -1720,7 +1779,7 @@ void HWWall::BuildFFBlock(HWWallDispatcher *di, seg_t * seg, F3DFloor * rover, i
 			Colormap.Clear();
 			Colormap.LightColor = light->extra_colormap.FadeColor;
 			// the fog plane defines the light di->Level->, not the front sector
-			lightlevel = hw_ClampLight(*light->p_lightlevel);
+			lightlevel = RescaleLightLevel(*light->p_lightlevel);
 			texture = NULL;
 			type = RENDERWALL_FFBLOCK;
 		}
@@ -1732,7 +1791,7 @@ void HWWall::BuildFFBlock(HWWallDispatcher *di, seg_t * seg, F3DFloor * rover, i
 		if (rover->flags&FF_UPPERTEXTURE)
 		{
 			texture = TexMan.GetGameTexture(seg->sidedef->GetTexture(side_t::top), true);
-			if (!texture || !texture->isValid()) return; 
+			if (!texture || !texture->isValid()) return;
 			GetTexCoordInfo(texture, &tci, seg->sidedef, side_t::top);
 		}
 		else if (rover->flags&FF_LOWERTEXTURE)
@@ -1827,7 +1886,7 @@ void HWWall::BuildFFBlock(HWWallDispatcher *di, seg_t * seg, F3DFloor * rover, i
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -1839,7 +1898,7 @@ __forceinline void HWWall::GetPlanePos(F3DFloor::planeref *planeref, float &left
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::InverseFloors(HWWallDispatcher *di, seg_t * seg, sector_t * frontsector,
@@ -1890,7 +1949,7 @@ void HWWall::InverseFloors(HWWallDispatcher *di, seg_t * seg, sector_t * frontse
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::ClipFFloors(HWWallDispatcher *di, seg_t * seg, F3DFloor * ffloor, int ffloorIndex, sector_t * frontsector,
@@ -1964,7 +2023,7 @@ done:
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::DoFFloorBlocks(HWWallDispatcher *di, seg_t * seg, sector_t * frontsector, sector_t * backsector,
@@ -2015,6 +2074,9 @@ void HWWall::DoFFloorBlocks(HWWallDispatcher *di, seg_t * seg, sector_t * fronts
 
 		GetPlanePos(&rover->top, ff_topleft, ff_topright);
 		GetPlanePos(&rover->bottom, ff_bottomleft, ff_bottomright);
+
+		// completely below floor
+		if (ff_topleft <= bottomleft && ff_topright <= bottomright) continue;
 
 		// completely above ceiling
 		if (ff_bottomleft > topleft && ff_bottomright > topright && !renderedsomething) continue;
@@ -2073,7 +2135,7 @@ CVAR(Int, bottomskew, 0, 0)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::Process(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, sector_t * backsector)
@@ -2222,14 +2284,14 @@ void HWWall::Process(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, s
 		else
 		{
 			// normal texture
-			lightlevel = hw_ClampLight(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::mid, false, &rel));
+			lightlevel = RescaleLightLevel(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::mid, false, &rel));
 			rellight = CalcRelLight(lightlevel, orglightlevel, rel);
 			texture = TexMan.GetGameTexture(seg->sidedef->GetTexture(side_t::mid), true);
 			if (texture && texture->isValid())
 			{
 				int skewflag = seg->sidedef->textures[side_t::mid].skew;
 				if (skewflag == 0) skewflag = midskew;
-				float skew = 
+				float skew =
 					skewflag == side_t::skew_front_ceiling ? fch2 - fch1 :
 					skewflag == side_t::skew_front_floor ? ffh2 - ffh1 : 0.;
 				DoTexture(di, RENDERWALL_M1S, seg, (seg->linedef->flags & ML_DONTPEGBOTTOM) > 0,
@@ -2297,7 +2359,7 @@ void HWWall::Process(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, s
 
 			if (bch1a < fch1 || bch2a < fch2)
 			{
-				lightlevel = hw_ClampLight(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::top, false, &rel));
+				lightlevel = RescaleLightLevel(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::top, false, &rel));
 				rellight = CalcRelLight(lightlevel, orglightlevel, rel);
 				texture = TexMan.GetGameTexture(seg->sidedef->GetTexture(side_t::top), true);
 				if (texture && texture->isValid())
@@ -2371,7 +2433,7 @@ void HWWall::Process(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, s
 			texture = tex;
 		}
 		else texture = nullptr;
-		lightlevel = hw_ClampLight(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::mid, false, &rel));
+		lightlevel = RescaleLightLevel(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::mid, false, &rel));
 		rellight = CalcRelLight(lightlevel, orglightlevel, rel);
 
 		float skew;
@@ -2422,7 +2484,7 @@ void HWWall::Process(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, s
 
 			if (backsector->e->XFloor.ffloors.Size() || frontsector->e->XFloor.ffloors.Size())
 			{
-				lightlevel = hw_ClampLight(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::top, false, &rel));
+				lightlevel = RescaleLightLevel(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::top, false, &rel));
 				rellight = CalcRelLight(lightlevel, orglightlevel, rel);
 				DoFFloorBlocks(di, seg, frontsector, backsector, fch1, fch2, ffh1, ffh2, bch1, bch2, bfh1, bfh2);
 			}
@@ -2439,7 +2501,7 @@ void HWWall::Process(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, s
 
 		if (bfh1 > ffh1 || bfh2 > ffh2)
 		{
-			lightlevel = hw_ClampLight(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::bottom, false, &rel));
+			lightlevel = RescaleLightLevel(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::bottom, false, &rel));
 			rellight = CalcRelLight(lightlevel, orglightlevel, rel);
 			texture = TexMan.GetGameTexture(seg->sidedef->GetTexture(side_t::bottom), true);
 			if (texture && texture->isValid())
@@ -2505,7 +2567,7 @@ void HWWall::Process(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, s
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 void HWWall::ProcessLowerMiniseg(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, sector_t * backsector)
@@ -2541,7 +2603,7 @@ void HWWall::ProcessLowerMiniseg(HWWallDispatcher *di, seg_t *seg, sector_t * fr
 		flags = 0;
 
 		// can't do fake contrast without a sidedef
-		lightlevel = hw_ClampLight(frontsector->lightlevel);
+		lightlevel = RescaleLightLevel(frontsector->lightlevel);
 		rellight = 0;
 
 		alpha = 1.0f;

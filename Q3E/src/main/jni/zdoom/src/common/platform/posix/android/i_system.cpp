@@ -35,16 +35,15 @@
 */
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <fnmatch.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
-#include <fcntl.h>
-#include <stdarg.h>
 #include <sys/ioctl.h>
+#include <sys/wait.h>
+
 #include <time.h>
 #include <unistd.h>
 
@@ -55,34 +54,30 @@
 #endif
 
 #include "c_cvars.h"
-#include "cmdlib.h"
 #include "i_interface.h"
-#include "i_sound.h"
-#include "launcherwindow.h"
-#include "m_argv.h"
 #include "palutil.h"
 #include "printf.h"
 #include "st_start.h"
 #include "v_font.h"
-#include "version.h"
-
-#ifndef NO_GTK
-bool I_GtkAvailable ();
-void I_ShowFatalError_Gtk(const char* errortext);
-#elif defined(__APPLE__)
-int I_PickIWad_Cocoa (WadStuff *wads, int numwads, bool showwin, int defaultiwad);
-#endif
+#include "vm.h"
+#include "widgets/errorwindow.h"
+#include "widgets/launcherwindow.h"
 
 double PerfToSec, PerfToMillisec;
+CVAR(String, queryiwad_key, "shift", CVAR_GLOBALCONFIG | CVAR_ARCHIVE);
 CVAR(Bool, con_printansi, true, CVAR_GLOBALCONFIG|CVAR_ARCHIVE);
 CVAR(Bool, con_4bitansi, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE);
 EXTERN_CVAR(Bool, longsavemessages)
 
 extern FStartupScreen *StartWindow;
 
+static TArray<FString> g_AllPrintOutput;
+
 extern void (*show_toast)(const char *text);
 extern void Android_SetClipboardData(const char *text);
 extern char * Android_GetClipboardData(void);
+extern void Android_ExitFinish(void);
+extern int Android_OpenDialog(const char *title, const char *message, int num, const char *buttons[]);
 
 void I_SetIWADInfo()
 {
@@ -106,39 +101,44 @@ extern "C" int I_FileAvailable(const char* filename)
 // I_Error
 //
 
-#ifdef __APPLE__
-void Mac_I_FatalError(const char* errortext);
-#endif
+static bool g_QueueRestart = false;
+
+bool SDL_I_CheckForRestart(void)
+{
+    bool ret = g_QueueRestart;
+    g_QueueRestart = false;
+    return ret;
+}
 
 #ifdef __unix__
 void Unix_I_FatalError(const char* errortext)
 {
-	// Close window or exit fullscreen and release mouse capture
-	//SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    if (CVMAbortException::stacktrace.IsNotEmpty())
+    {
+        Printf("%s", CVMAbortException::stacktrace.GetChars());
+    }
 
-	if(I_FileAvailable("kdialog"))
-	{
-		FString cmd;
-		cmd << "kdialog --title \"" GAMENAME " " << GetVersionString()
-			<< "\" --msgbox \"" << errortext << "\"";
-		popen(cmd.GetChars(), "r");
-	}
-#ifndef NO_GTK
-	else if (I_GtkAvailable())
-	{
-		I_ShowFatalError_Gtk(errortext);
-	}
-#endif
-	else
-	{
-		FString title;
-		title << GAMENAME " " << GetVersionString();
+    if (!batchrun)
+    {
+        size_t totalsize = 0;
+        for (const FString& line : g_AllPrintOutput)
+            totalsize += line.Len();
 
-		show_toast(errortext);
-		{
-			printf("\n%s\n", errortext);
-		}
-	}
+        std::string alltext;
+        alltext.reserve(totalsize);
+        for (const FString& line : g_AllPrintOutput)
+            alltext.append(line.GetChars(), line.Len());
+
+        g_QueueRestart = ErrorWindow::ExecModal(errortext, alltext);
+    }
+    else
+    {
+        printf("\n%s\n", errortext);
+        Android_OpenDialog("Fatal error", errortext, 0, NULL);
+    }
+
+    // Close window or exit fullscreen and release mouse capture
+    Android_ExitFinish();
 }
 #endif
 
@@ -214,11 +214,16 @@ void CleanProgressBar()
 }
 
 static int ProgressBarCurPos, ProgressBarMaxPos;
+static bool ProgressBarComplete;
 
 void RedrawProgressBar(int CurPos, int MaxPos)
 {
 	if (!isatty(STDOUT_FILENO)) return;
-	CleanProgressBar();
+
+    if (ProgressBarComplete && CurPos >= MaxPos) return;
+    ProgressBarComplete = CurPos >= MaxPos; // draw once
+
+    CleanProgressBar();
 	struct winsize sizeOfWindow;
 	ioctl(STDOUT_FILENO, TIOCGWINSZ, &sizeOfWindow);
 	int windowColClamped = std::min((int)sizeOfWindow.ws_col, 512);
@@ -243,7 +248,9 @@ void RedrawProgressBar(int CurPos, int MaxPos)
 
 void I_PrintStr(const char *cp)
 {
-	const char * srcp = cp;
+    g_AllPrintOutput.Push(cp);
+
+    const char * srcp = cp;
 	FString printData = "";
 	bool terminal = isatty(STDOUT_FILENO);
 
@@ -301,18 +308,51 @@ void I_PrintStr(const char *cp)
 	if (StartWindow) RedrawProgressBar(ProgressBarCurPos,ProgressBarMaxPos);
 }
 
-int I_PickIWad (WadStuff *wads, int numwads, bool showwin, int defaultiwad, int& autoloadflags, FString &extraArgs)
+bool HoldingQueryKey(const char* key)
 {
-	if (!showwin)
-	{
-		return defaultiwad;
-	}
+#if 0
+    int code = 0;
 
-#ifdef __APPLE__
-	return I_PickIWad_Cocoa (wads, numwads, showwin, defaultiwad);
+    if (!stricmp(key, "shift"))
+        code = SDL_SCANCODE_LSHIFT;
+    else if (!stricmp(key, "control") || !stricmp(key, "ctrl"))
+        code = SDL_SCANCODE_LCTRL;
+
+    if (!code) return false;
+
+    auto window = SDL_CreateWindow(
+            "HoldingQueryKey",
+            SDL_WINDOWPOS_UNDEFINED,
+            SDL_WINDOWPOS_UNDEFINED,
+            1, 1,
+            SDL_WINDOW_HIDDEN
+    );
+
+    if (!window) return false;
+
+    SDL_PumpEvents();
+
+    auto keys = SDL_GetKeyboardState(nullptr);
+    bool state = (code == SDL_SCANCODE_LCTRL && (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]))
+                 || (code == SDL_SCANCODE_LSHIFT && (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]));
+
+    SDL_DestroyWindow(window);
+
+    return state;
 #else
-	return LauncherWindow::ExecModal(wads, numwads, defaultiwad, &autoloadflags, &extraArgs);
+    return false;
 #endif
+}
+
+
+bool I_PickIWad (bool showwin, FStartupSelectionInfo& info)
+{
+    if (!showwin)
+    {
+        return true;
+    }
+
+    return LauncherWindow::ExecModal(info);
 }
 
 void I_PutInClipboard (const char *str)
@@ -334,7 +374,7 @@ FString I_GetFromClipboard (bool use_primary_selection)
 FString I_GetCWD()
 {
 	char* curdir = getcwd(NULL,0);
-	if (!curdir) 
+    if (!curdir)
 	{
 		return "";
 	}

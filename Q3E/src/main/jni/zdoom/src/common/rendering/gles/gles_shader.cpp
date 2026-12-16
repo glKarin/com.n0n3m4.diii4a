@@ -1,28 +1,17 @@
-// 
-//---------------------------------------------------------------------------
-//
-// Copyright(C) 2004-2016 Christoph Oelckers
-// All rights reserved.
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Lesser General Public License as published by
-// the Free Software Foundation, either version 2 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Lesser General Public License for more details.
-//
-// You should have received a copy of the GNU Lesser General Public License
-// along with this program.  If not, see http://www.gnu.org/licenses/
-//
-//--------------------------------------------------------------------------
-//
 /*
-** gl_shader.cpp
+** gles_shader.cpp
 **
 ** GLSL shader handling
+**
+**---------------------------------------------------------------------------
+**
+** Copyright 2004-2016 Christoph Oelckers
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
+**
+** SPDX-License-Identifier: GPL-3.0-or-later
+**
+**---------------------------------------------------------------------------
 **
 */
 
@@ -120,7 +109,7 @@ static FString CreateProgramCacheName(bool create)
 {
 	FString path = M_GetCachePath(create);
 	if (create) CreatePath(path.GetChars());
-	path << "/shadercache.zdsc";
+	path << "/glesshadercache";
 	return path;
 }
 
@@ -278,11 +267,14 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 		uniform	vec4 uClipLine;
 
 		uniform	float uGlobVis;			// uGlobVis = R_GetGlobVis(r_visibility) / 32.0
-		uniform	int uPalLightLevels;	
+		uniform	int uPalLightLevels;
 		uniform	int uViewHeight;		// Software fuzz scaling
 		uniform	float uClipHeight;
 		uniform	float uClipHeightDirection;
 		uniform	int uShadowmapFilter;
+
+		uniform float uThickFogDistance;
+		uniform float uThickFogMultiplier;
 
 		uniform int uTextureMode;
 		uniform vec2 uClipSplit;
@@ -417,7 +409,6 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 		vp_comb << vppatch300;
 		FString vpcode300 = GLSL100_to_GLSL300(newvpcode, 0);
 		vp_comb << vpcode300;
-
 		FString fpcode = GetStringFromLump(fp_lump);
 		FString newfpcode = RemoveLayoutLocationDecl(fpcode, "in");
 		FString fppatch300 = GenGLSL300PatchCode(1);
@@ -491,6 +482,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 					fp_comb << "\nvec4 ProcessLight(Material material, vec4 color) { return ProcessLight(color); }\n";
 				}
 			}
+
 #ifdef _GLES //karin: convert GLSL code to 320 es on OpenGLES
             if(gles.glesMode == GLES_MODE_OGL32)
 			{
@@ -645,6 +637,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 	shaderData->muClipHeightDirection.Init(shaderData->hShader, "uClipHeightDirection");
 	shaderData->muShadowmapFilter.Init(shaderData->hShader, "uShadowmapFilter");
 
+	shaderData->muThickFogDistance.Init(shaderData->hShader, "uThickFogDistance");
+	shaderData->muThickFogMultiplier.Init(shaderData->hShader, "uThickFogMultiplier");
 	////
 
 	shaderData->muDesaturation.Init(shaderData->hShader, "uDesaturationFactor");
