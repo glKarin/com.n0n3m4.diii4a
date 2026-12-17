@@ -33,8 +33,13 @@ Project: The Dark Mod (http://www.thedarkmod.com/)
 	#endif 
 #else
 	//it should be here for both GCC and Clang
+#if __cplusplus >= 201703L // defined(__ANDROID__) && __NDK_MAJOR__ >= 25 //karin: C++17 filesystem in NDK
+	#include <filesystem>
+	namespace stdfsys = std::filesystem;
+#else // C++14 // NDK r23
 	#include <experimental/filesystem>
 	namespace stdfsys = std::experimental::filesystem::v1;
+#endif
 #endif
 
 namespace stdext {

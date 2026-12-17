@@ -13,6 +13,10 @@ Project: The Dark Mod (http://www.thedarkmod.com/)
 
 ******************************************************************************/
 
+#if __cplusplus >= 201703L // karin: for shuffle instead of random_shuffle
+#include <random>
+#endif
+
 #include "precompiled.h"
 #pragma hdrstop
 
@@ -1876,7 +1880,12 @@ void idFileSystemLocal::TestThreads_f( const idCmdArgs& args ) {
 	common->Printf( "Testing %d files\n", testFiles.Num() );
 	auto testFileFunc = [&] {
 		auto fileList = testFiles;
+#if __cplusplus >= 201703L // karin: random_shuffle removed in C++17
+		static std::mt19937 rng{ std::random_device{}() };
+		std::shuffle(fileList.begin(), fileList.end(), rng);
+#else
 		std::random_shuffle(fileList.begin(), fileList.end());
+#endif
 		for ( auto & testFile : fileList ) {
 			auto f = fileSystemLocal.OpenFileRead( testFile.name );
 			if ( !f ) {

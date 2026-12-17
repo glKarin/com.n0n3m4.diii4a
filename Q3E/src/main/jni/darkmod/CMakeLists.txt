@@ -47,7 +47,11 @@ if(TDM_THIRDPARTY_ARTEFACTS)
 	include(ThirdParty/use_artefacts.cmake)
 endif()
 
+if(ANDROID) #k: update to NDK27 from NDK23
+set(CMAKE_CXX_STANDARD 17) #k 14
+else()
 set(CMAKE_CXX_STANDARD 14)
+endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 

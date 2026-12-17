@@ -13,10 +13,15 @@ Project: The Dark Mod (http://www.thedarkmod.com/)
 
 ******************************************************************************/
 
+#ifdef __ANDROID__
+#include <random> //karin: NDK27 error: use of undeclared identifier 'INFINITY'; did you mean 'idMath::INFINITY'?
+#endif
 #include "precompiled.h"
 #include "Heap_Embedded.h"
 #include "Lib.h"
+#if !defined(__ANDROID__) //karin: NDK27
 #include <random>
+#endif
 #pragma hdrstop
 
 
