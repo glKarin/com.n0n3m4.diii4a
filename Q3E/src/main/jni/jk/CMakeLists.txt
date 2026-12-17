@@ -31,8 +31,9 @@ set(DIII4A TRUE)
 add_definitions(-D_DIII4A) # android
 add_definitions(-D_GLES) # android
 add_definitions(-D_SIZEOFPTR=${CMAKE_SIZEOF_VOID_P})
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-non-c-typedef-for-linkage -Wno-deprecated-non-prototype")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-non-c-typedef-for-linkage -Wno-deprecated-non-prototype")
+set(OPENJK_CFLAGS "-Wno-non-c-typedef-for-linkage -Wno-deprecated-non-prototype -Wno-incompatible-function-pointer-types") #
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${OPENJK_CFLAGS}")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OPENJK_CFLAGS}")
 
 set(ProjectName "OpenJK" CACHE STRING "Project Name")
 project(${ProjectName})

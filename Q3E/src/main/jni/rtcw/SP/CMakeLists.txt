@@ -63,7 +63,7 @@ endif()
 #message(FATAL_ERROR "STOP")
 # -fshort-enums
 
-set(IORTCW_CFLAGS "-pipe -fsigned-char -fPIC -DNDEBUG -O3 -fno-builtin-sin -fno-builtin-cos -ffast-math -fno-strict-aliasing -Wformat=2 -Wformat-security -Wno-format-nonliteral -Wstrict-aliasing=2 -Wmissing-format-attribute -Wdisabled-optimization -fno-stack-protector") # -Qunused-arguments
+set(IORTCW_CFLAGS "-pipe -fsigned-char -fPIC -DNDEBUG -O3 -fno-builtin-sin -fno-builtin-cos -ffast-math -fno-strict-aliasing -Wformat=2 -Wformat-security -Wno-format-nonliteral -Wstrict-aliasing=2 -Wmissing-format-attribute -Wdisabled-optimization -fno-stack-protector -Wno-incompatible-function-pointer-types") # -Qunused-arguments
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${IORTCW_CFLAGS}")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${IORTCW_CFLAGS}")
 
