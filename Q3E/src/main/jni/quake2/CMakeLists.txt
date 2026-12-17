@@ -7,6 +7,8 @@ endif()
 
 OPTION(YQUAKE2_BUILD_VULKAN_BACKEND "Build ref_vk.so" ON)
 
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-incompatible-function-pointer-types")
+
 add_subdirectory (yquake2) # quake2 main and game
 
 # mods
