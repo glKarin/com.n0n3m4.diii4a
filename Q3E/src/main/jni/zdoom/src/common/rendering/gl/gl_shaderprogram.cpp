@@ -238,6 +238,9 @@ void FShaderProgram::Link(const char *name)
 	if (screen->glslversion < 4.20)
 	{
 		glUseProgram(mProgram);
+#ifdef _GLES //karin: store current used shader program
+        gl_CurrentProgram = mProgram;
+#endif
 		for (auto &uni : samplerstobind)
 		{
 			auto index = glGetUniformLocation(mProgram, uni.first.GetChars());
@@ -276,6 +279,9 @@ void FShaderProgram::SetUniformBufferLocation(int index, const char *name)
 void FShaderProgram::Bind()
 {
 	glUseProgram(mProgram);
+#ifdef _GLES //karin: store current used shader program
+    gl_CurrentProgram = mProgram;
+#endif
 }
 
 //==========================================================================

@@ -27,6 +27,9 @@ struct HWViewpointUniforms;
 
 namespace OpenGLRenderer
 {
+#ifdef _GLES //karin: store current used shader program
+    extern GLuint gl_CurrentProgram;
+#endif
 	class FShaderCollection;
 
 //==========================================================================

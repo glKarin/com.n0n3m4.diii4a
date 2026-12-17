@@ -27,6 +27,9 @@
 
 namespace OpenGLRenderer
 {
+#ifdef _GLES //karin: store current used shader program
+    extern GLuint gl_CurrentProgram;
+#endif
 
 //-----------------------------------------------------------------------------
 //
@@ -110,6 +113,9 @@ FGLPostProcessState::~FGLPostProcessState()
 	glBlendFuncSeparate(blendSrcRgb, blendDestRgb, blendSrcAlpha, blendDestAlpha);
 
 	glUseProgram(currentProgram);
+#ifdef _GLES //karin: store current used shader program
+    gl_CurrentProgram = currentProgram;
+#endif
 
 	// Fully unbind to avoid incomplete texture warnings from Nvidia's driver when gl_debug_level 4 is active
 	for (unsigned int i = 0; i < textureBinding.Size(); i++)

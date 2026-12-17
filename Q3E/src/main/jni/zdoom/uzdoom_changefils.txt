@@ -41,8 +41,10 @@ src\common\rendering\gl\gl_renderstate.cpp # 2 glDrawArrays fix crash
 src\common\rendering\gl\gl_renderbuffers.cpp # 2 GL_RGB10_A2
 src\common\rendering\gl\gl_hwtexture.cpp # 3 swizzle GL_BGRA
 src\common\rendering\gl\gl_framebuffer.cpp # 2 glReadPixels GL_RGBA
-src\common\rendering\gl\gl_shaderprogram.cpp # 5 GLSL shader source
-src\common\rendering\gl\gl_shader.cpp # 3 GLSL shader source
+src\common\rendering\gl\gl_shaderprogram.cpp # 7 GLSL shader source/store current shader program
+src\common\rendering\gl\gl_shader.cpp # 8 GLSL shader source/store current shader program
+src\common\rendering\gl\gl_shader.h # 1 store current shader program
+src\common\rendering\gl\gl_postprocessstate.cpp # 2 store current shader program
 
 __ANDROID__
 libraries\lzma\C\Sha256Opt.c

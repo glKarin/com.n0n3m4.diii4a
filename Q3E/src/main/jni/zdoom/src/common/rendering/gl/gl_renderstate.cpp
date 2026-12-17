@@ -406,7 +406,7 @@ void FGLRenderState::ApplyBlendMode()
 //==========================================================================
 
 static int dt2gl[] = { GL_POINTS, GL_LINES, GL_TRIANGLES, GL_TRIANGLE_FAN, GL_TRIANGLE_STRIP };
-#ifdef _GLES //karin: glDrawArrays to glDrawElements
+#ifdef _GLESxxx //karin: glDrawArrays to glDrawElements
     class gzDrawArray
     {
     public:
@@ -471,9 +471,12 @@ void FGLRenderState::Draw(int dt, int index, int count, bool apply)
 		Apply();
 	}
 	drawcalls.Clock();
-#ifdef _GLES //karin: TODO glDrawArrays crash!!!
+#ifdef _GLESxxx //karin: TODO glDrawArrays crash!!!
     gzDrawArrays(dt2gl[dt], index, count);
 #else
+#ifdef _GLES //karin: check shader program, maybe not binding, cause crash in OpenGLES
+    if(gl_CurrentProgram)
+#endif
 	glDrawArrays(dt2gl[dt], index, count);
 #endif
 	drawcalls.Unclock();
@@ -486,6 +489,9 @@ void FGLRenderState::DrawIndexed(int dt, int index, int count, bool apply)
 		Apply();
 	}
 	drawcalls.Clock();
+#ifdef _GLESxxx //karin: check shader program
+    if(gl_CurrentProgram)
+#endif
 	glDrawElements(dt2gl[dt], count, GL_UNSIGNED_INT, (void*)(intptr_t)(index * sizeof(uint32_t)));
 	drawcalls.Unclock();
 }
@@ -636,6 +642,9 @@ void FGLRenderState::ClearScreen()
 	glDisable(GL_MULTISAMPLE);
 	glDisable(GL_DEPTH_TEST);
 
+#ifdef _GLESxxx //karin: check shader program
+    if(gl_CurrentProgram)
+#endif
 	glDrawArrays(GL_TRIANGLE_STRIP, FFlatVertexBuffer::FULLSCREEN_INDEX, 4);
 
 	glEnable(GL_DEPTH_TEST);

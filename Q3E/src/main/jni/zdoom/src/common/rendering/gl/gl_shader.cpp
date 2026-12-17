@@ -44,6 +44,9 @@ EXTERN_CVAR(Bool, r_skipmats)
 
 namespace OpenGLRenderer
 {
+#ifdef _GLES //karin: store current used shader program
+    GLuint gl_CurrentProgram = 0;
+#endif
 
 struct ProgramBinary
 {
@@ -803,6 +806,9 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char * 
 	if (tempindex != -1) glUniformBlockBinding(hShader, tempindex, VIEWPOINT_BINDINGPOINT);
 
 	glUseProgram(hShader);
+#ifdef _GLES //karin: store current used shader program
+    gl_CurrentProgram = hShader;
+#endif
 
 	// set up other texture units (if needed by the shader)
 	for (int i = 2; i<16; i++)
@@ -820,6 +826,9 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char * 
 	if (lightmapindex != -1) glUniform1i(lightmapindex, 17);
 
 	glUseProgram(0);
+#ifdef _GLES //karin: store current used shader program
+    gl_CurrentProgram = 0;
+#endif
 	return true;
 }
 
@@ -912,6 +921,9 @@ bool FShaderManager::CompileNextShader()
 FShaderManager::~FShaderManager()
 {
 	glUseProgram(0);
+#ifdef _GLES //karin: store current used shader program
+    gl_CurrentProgram = 0;
+#endif
 	mActiveShader = NULL;
 
 	for (auto collection : mPassShaders)
@@ -923,6 +935,9 @@ void FShaderManager::SetActiveShader(FShader *sh)
 	if (mActiveShader != sh)
 	{
 		glUseProgram(sh!= NULL? sh->GetHandle() : 0);
+#ifdef _GLES //karin: store current used shader program
+        gl_CurrentProgram = sh!= NULL? sh->GetHandle() : 0;
+#endif
 		mActiveShader = sh;
 	}
 }
