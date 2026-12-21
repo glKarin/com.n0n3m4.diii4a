@@ -130,6 +130,7 @@ private:
     void MUL_SAT(void);
     void RCP_SAT(void);
     void MOV_SAT(void);
+    void POW_SAT(void);
     void OUTPUT(void);
     void ALIAS(void);
     void ATTRIB(void);
@@ -251,7 +252,9 @@ void idARBProgram::Command(const char *cmd)
     else ARB_HANDLE_CMD(MUL_SAT)
     else ARB_HANDLE_CMD(RCP_SAT)
     else ARB_HANDLE_CMD(MOV_SAT)
+    else ARB_HANDLE_CMD(POW_SAT)
     else ARB_HANDLE_CMD(OUTPUT)
+    else ARB_HANDLE_CMD(ALIAS)
     else ARB_HANDLE_CMD(ATTRIB)
     else ARB_HANDLE_CMD(ADDRESS)
     else ARB_HANDLE_CMD(TXB)
@@ -409,6 +412,27 @@ void idARBProgram::MOV_SAT(void)
     AddToken("=");
     _SAT_Start();
     ParseValue();
+    _SAT_End();
+    parser.ExpectTokenString(";");
+}
+
+// POW_SAT T, A, B -> T = clamp(pow(A, B), 0.0, 1.0)
+void idARBProgram::POW_SAT(void)
+{
+    ExpectTokenString("POW_SAT");
+
+    ParseValue();
+    parser.ExpectTokenString(",");
+    AddToken("=");
+    _SAT_Start();
+    AddToken("pow");
+    AddToken("(");
+    ParseValue();
+    parser.ExpectTokenString(",");
+    AddToken(",");
+    ParseValue();
+    AddToken(")");
+    AddEnding();
     _SAT_End();
     parser.ExpectTokenString(";");
 }
@@ -1580,6 +1604,19 @@ void idARBProgram::OUTPUT(void)
     AddToken("=");
 	ParseValue();
     AddEnding();
+    parser.ExpectTokenString(";");
+}
+
+// ALIAS T = A
+void idARBProgram::ALIAS(void)
+{
+    ExpectTokenString("ALIAS");
+    idToken token;
+    parser.ExpectAnyToken(&token);
+    AddToken("#define");
+    AddToken(token);
+    parser.ExpectTokenString("=");
+	ParseValue();
     parser.ExpectTokenString(";");
 }
 

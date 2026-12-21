@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // vertex cache calls should only be made by the front end
 
 #define SEPARATE_INDEX_BUFFER 1
+
 enum {
     VBO_VERTEX = 0,
     VBO_INDEX = 1,

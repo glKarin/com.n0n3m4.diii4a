@@ -49,6 +49,7 @@ GLSL_PROGRAM_PROC shaderProgram_t screeneffectShader; //k: screen effect shader:
 GLSL_PROGRAM_PROC shaderProgram_t radialblurShader; //k: screen effect shader: deathview
 GLSL_PROGRAM_PROC shaderProgram_t liquidShader; //k: liquid shader: game/salvage
 GLSL_PROGRAM_PROC shaderProgram_t membraneShader; //k: membrane liquid shader: rocketlauncher
+GLSL_PROGRAM_PROC shaderProgram_t distortShader; //k: distort shader: portal wrap
 GLSL_PROGRAM_PROC shaderProgram_t screenprocessShader; //k: screen process shader
 #endif
 

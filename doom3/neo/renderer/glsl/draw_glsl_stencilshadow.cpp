@@ -175,7 +175,7 @@ ID_INLINE static float RB_StencilShadowSoft_calcBIAS(void)
 #endif
     }
 	common->Printf("Soft stencil shadow sampler BIAS: %f\n", f);
-        return f;
+    return f;
 #undef STENCIL_SHADOW_SOFT_MIN_BIAS
 }
 

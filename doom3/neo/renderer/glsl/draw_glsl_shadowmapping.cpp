@@ -648,7 +648,7 @@ static void RB_ResetViewportAndScissorToDefaultCamera( const viewDef_t* viewDef 
 ID_INLINE static void RB_CalcParallelLightMatrix(const viewLight_t* vLight, int side, idRenderMatrix &lightViewRenderMatrix, idRenderMatrix &lightProjectionRenderMatrix)
 {
     assert( side >= 0 && side < 6 );
-    assert( side == 0 ); // not cascade
+    //assert( side == 0 ); // not cascade
 
     // original light direction is from surface to light origin
     idVec3 lightDir = -vLight->lightCenter;
@@ -1054,7 +1054,6 @@ static ID_INLINE void RB_ShadowMapping_DrawSurfs(const drawSurf_t* drawSurfs, in
                     // renderProgManager.BindShader_TextureVertexColor();
                     GL_UseProgram(shadowMapPerforatedShader);
 
-                    idDrawVert *ac = (idDrawVert *)vertexCache.Position(drawSurf->geo->ambientCache);
                     GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_Vertex), 3, GL_FLOAT, false, sizeof(idDrawVert), ac->xyz.ToFloatPtr());
                     GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_TexCoord), 2, GL_FLOAT, false, sizeof(idDrawVert), reinterpret_cast<void *>(&ac->st));
 

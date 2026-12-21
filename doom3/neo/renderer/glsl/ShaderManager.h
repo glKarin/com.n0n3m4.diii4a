@@ -53,9 +53,9 @@ struct GLSLShaderProp
 	GLSLShaderProp(const char *name)
 			: name(name),
 			  program(NULL),
-			handle(0),
-				type(-1),
-	data(NULL),
+			  handle(0),
+			  type(-1),
+			  data(NULL),
 			  read_source(NULL),
 			  load_finish(NULL)
 	{
@@ -68,9 +68,9 @@ struct GLSLShaderProp
 	GLSLShaderProp(const char *name, void *data, readSource_f readSource, loadFinish_f loadFinish)
 			: name(name),
 			  program(NULL),
-			handle(0),
-				type(-1),
-				data(data),
+			  handle(0),
+			  type(-1),
+			  data(data),
 			  read_source(readSource),
 			  load_finish(loadFinish)
 	{
@@ -80,11 +80,11 @@ struct GLSLShaderProp
 			: name(name),
               type(type),
 			  program(program),
-			handle(0),
+			  handle(0),
 			  default_vertex_shader_source(vs),
 			  default_fragment_shader_source(fs),
-				macros(macros),
-	data(NULL),
+			  macros(macros),
+			  data(NULL),
 			  read_source(NULL),
 			  load_finish(NULL)
 	{

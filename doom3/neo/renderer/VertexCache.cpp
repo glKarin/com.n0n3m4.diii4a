@@ -117,7 +117,7 @@ void idVertexCache::ActuallyFree(vertCache_t *block)
 			const int clearVBO = harm_r_clearVertexBuffer.GetInteger();
 			if(clearVBO == VBO_CLEAR_DELETE) // clear vertex buffer on graphics memory.
 			{
-#ifdef _MULTITHREAD
+#ifdef _MULTITHREAD //k: it maybe not run on render thread
                 if(!multithreadActive)
                 {
 #endif

@@ -11,7 +11,8 @@
 #include "prey/liquid.vert.h"
 #include "prey/liquid.frag.h"
 
-#if 1
 #include "prey/membrane.vert.h"
 #include "prey/membrane.frag.h"
-#endif
+
+#include "prey/distort.vert.h"
+#include "prey/distort.frag.h"
