@@ -3512,6 +3512,6 @@ void idImage::GenerateDepthStencilImage( int width, int height, bool allowDownSi
 
 #ifdef _SPLASHDAMAGE //karin: image loaded
 bool idImage::IsLoaded() const {
-	return texnum == TEXTURE_NOT_LOADED;
+	return texnum != TEXTURE_NOT_LOADED;
 }
 #endif
