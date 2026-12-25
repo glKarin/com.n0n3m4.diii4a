@@ -889,6 +889,35 @@ public:
 
 	virtual void				Prethink						( void );
 	virtual void				Postthink						( void );
+#ifdef _Q4XBASE
+	bool					DebugActions						( void ) const { return false; }
+	void					AddFreeze						( float amount );
+	void					FreezeSolid						( int location );
+	bool					IsFrozenSolid					( void ) const;
+	bool					ApplyRetchBuff( idAI *owner, float dealt, float taken, const idMaterial *overlay );
+	void					ClearRetchBuff( idAI *owner );
+	idAI *					GetRetchBuffOwner( void ) const { return retchBuffOwner.GetEntity(); }
+	virtual float			GetDamageDealtScale( void ) const { return idActor::GetDamageDealtScale() * retchDamageDealt; }
+	virtual float			GetDamageTakenScale( void ) const { return idActor::GetDamageTakenScale() * retchDamageTaken; }
+	void					UpdateStatusOverlay( void );
+	void					SaveAwakeningState( idSaveGame *savefile ) const;
+	void					RestoreAwakeningState( idRestoreGame *savefile );
+	void					SetFreezeFactor					( float factor );
+	void					SetFreezeOverlay				( const char *material );
+	void					UpdateFreeze					( void );
+
+	// Persistent Awakening status. Freeze visuals take priority over a buff,
+	// while both compose with the actor's original appearance and damage scales.
+	float					freezeFactor;			// 0..1, slows animation
+	int						frozenSolidTime;		// when lethal freezing damage turned it to ice
+	int						frozenLocation;			// where that damage landed, for the shatter
+	const idMaterial *		freezeOverlay;
+	const idMaterial *		retchBuffOverlay;
+	const idMaterial *		statusBaseOverlay;
+	idEntityPtr<idAI>		retchBuffOwner;
+	float					retchDamageDealt;
+	float					retchDamageTaken;
+#endif
 
 	/*
 	===============================================================================

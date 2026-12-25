@@ -650,7 +650,10 @@ public:
 // jscott: added for stats
 	size_t										ScriptSummary( const idCmdArgs &args );
 	size_t										ClassSummary( const idCmdArgs &args );
-// RAVEN END
+	// RAVEN END
+#ifdef _Q4XBASE
+	int											NumFunctions( void ) { return functions.Num(); }
+#endif
 };
 
 /*

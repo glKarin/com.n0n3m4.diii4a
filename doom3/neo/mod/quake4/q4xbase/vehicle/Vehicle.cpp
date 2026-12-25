@@ -61,6 +61,9 @@ rvVehicle::rvVehicle ( void ) {
 	crashNextSound		= 0;
 
 	fl.networkSync		= true;
+#ifdef _Q4XBASE
+	fovOffset			= 0.0f;
+#endif
 }
 
 rvVehicle::~rvVehicle ( void ) {

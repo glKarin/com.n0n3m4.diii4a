@@ -1440,17 +1440,20 @@ void idClass::RegisterClasses( void )
 #ifdef _MOD_VIEW_BODY
     REGISTER(idViewBody); // ..\..\code\game\ViewBody.cpp
 #endif
+	REGISTER(DOTEntity); // ..\..\code\game\DOTEntity.cpp
 	REGISTER(riFireFX); // ..\..\code\game\FireFX.cpp
-	REGISTER(riVCWMissileTurret); // ..\..\code\game\vehicle\VehicleParts.cpp
-	REGISTER(riVCWPulseCannon); // ..\..\code\game\vehicle\VehicleParts.cpp
+	REGISTER(riVehicleCockpitWeapon); // ..\..\code\game\vehicle\CockpitWeapons.cpp
+	REGISTER(riVCWMissileTurret); // ..\..\code\game\vehicle\CockpitWeapons.cpp
+	REGISTER(riVCWPulseCannon); // ..\..\code\game\vehicle\CockpitWeapons.cpp
 	REGISTER(riVehiclePartSplineTether); // ..\..\code\game\vehicle\VehicleParts.cpp
 	REGISTER(riVehiclePartBoost); // ..\..\code\game\vehicle\VehicleParts.cpp
 	REGISTER(riVehicleSpeederBike); // ..\..\code\game\vehicle\Vehicle_SpeederBike.cpp
+	REGISTER(idVehicleTurretGun); // ..\..\code\game\vehicle\TurretGun.cpp
 	REGISTER(rvWeaponFreezeGun); // ..\..\code\game\weapon\WeaponFreezeGun.cpp
 	REGISTER(WeaponGoobGun); // ..\..\code\game\weapon\WeaponGoobGun.cpp
 	REGISTER(WeaponSpikeGun); // ..\..\code\game\weapon\WeaponSpikeGun.cpp
-	REGISTER(riProjectileSpaceRocket); // ..\..\code\game\Projectile.cpp
-	REGISTER(idTarget_ObjectiveBeacon); // ..\..\code\game\Target.cpp
+	REGISTER(riProjectileSpaceRocket); // ..\..\code\game\SpaceRocket.cpp
+	REGISTER(idTarget_ObjectiveBeacon); // ..\..\code\game\ObjectiveBeacon.cpp
 #undef REGISTER
 }
 

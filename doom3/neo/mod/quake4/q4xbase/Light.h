@@ -70,6 +70,11 @@ public:
 	virtual void	WriteToSnapshot( idBitMsgDelta &msg ) const;
 	virtual void	ReadFromSnapshot( const idBitMsgDelta &msg );
 	virtual bool	ClientReceiveEvent( int event, int time, const idBitMsg &msg );
+#ifdef _Q4XBASE //karin: FireFX
+	const idVec3 &	GetRadius( void ) const {
+		return renderLight.lightRadius;
+	}
+#endif
 
 private:
 	renderLight_t	renderLight;				// light presented to the renderer

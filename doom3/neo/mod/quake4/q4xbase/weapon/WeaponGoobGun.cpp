@@ -9,6 +9,20 @@
 #include "../Projectile.h"
 #endif
 
+/*
+===============================================================================
+
+	WeaponGoobGun
+
+	The expansion's Goob Gun is openQ4's napalm gun under the name the
+	expansion's weapon defs use (weaponclass "WeaponGoobGun"): the same
+	five-cylinder launcher with the same states. What sets it apart lives in its
+	defs, whose projectiles leave burning goo (impactEntity) and whose damage
+	sets targets alight through the FireDOTEntity their damage defs spawn.
+
+===============================================================================
+*/
+
 
 const int NAPALM_GUN_NUM_CYLINDERS =  5;
 

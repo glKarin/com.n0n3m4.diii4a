@@ -706,7 +706,11 @@ class idAnimator{
 	jointHandle_t				GetNearestJoint( const idVec3 &start, const idVec3 &end, int time, jointHandle_t *jointList, int cnt ); 
 //MCG
 	jointMod_t *				FindExistingJointMod( jointHandle_t jointnum, int *index );
-// RAVEN END
+	// RAVEN END
+#ifdef _Q4XBASE
+	// Temporary status effects compose with the authored/scripted playback rate.
+	void						SetPlaybackRateScale( float scale );
+#endif
 
 private:
 // RAVEN BEGIN
@@ -745,6 +749,9 @@ private:
 // jshepard: multiplier for the animation rate for all anims under this animator
 	float						rateMultiplier;
 // RAVEN END
+#ifdef _Q4XBASE
+	float						playbackRateScale;
+#endif
 };
 
 ID_INLINE void idAnimator::SetPlaybackRate ( float _rate ) {

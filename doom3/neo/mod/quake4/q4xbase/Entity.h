@@ -521,6 +521,10 @@ public:
 // twhitaker: guided projectiles
 	virtual void			GuidedProjectileIncoming( idGuidedProjectile * projectile ) { }
 // RAVEN END
+#ifdef _Q4XBASE
+	// takes an already worked-out amount of damage off health: no damage def, armor, scaling or feedback
+	virtual void			ApplyDamage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, int damage, int location );
+#endif
 
 protected:
 	renderEntity_t			renderEntity;						// used to present a model to the renderer

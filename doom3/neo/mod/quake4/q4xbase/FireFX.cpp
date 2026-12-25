@@ -2,65 +2,73 @@
 #pragma hdrstop
 
 #include "Game_local.h"
-#include "Effect.h"
 #include "client/ClientEffect.h"
 
+/*
+===============================================================================
 
-class riFireFX : public idEntity {
+	riFireFX
+
+	func_fire_volume: a burning gas vent that only the Freeze Gun can put out.
+
+	While it burns, actors touching the volume are hurt by def_damage every
+	damageDelay milliseconds. Damage from a def carrying "filter_freeze" wears
+	the fire down: below half health the large fire gives way to a small one,
+	and at zero health it goes out and leaves smoke. Target lights shrink with
+	the fire (their "fireCount" says how many fires share them), and the fire's
+	other targets are activated once it is out.
+
+	The volume's brushes must use a shot-clip material so the freeze beam can
+	hit it; the entity keeps projectile-only collision while it burns.
+
+===============================================================================
+*/
+
+class riFireFX : public idTrigger {
 public:
-
 	CLASS_PROTOTYPE( riFireFX );
 
-					riFireFX					( void );
-	void			Spawn						( void );
-	void			Think						( void );
-	void			ClientPredictionThink		( void );
-	void			Save						( idSaveGame *savefile ) const;
-	void			Restore						( idRestoreGame *savefile );
+							riFireFX( void );
 
-	bool			Play						( void );
-	void			Stop						( bool destroyParticles = false );
-	void				Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location );
-	virtual void		Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, const char *damageDefName, const float damageScale, const int location );
+	void					Spawn( void );
+	void					Save( idSaveGame *savefile ) const;
+	void					Restore( idRestoreGame *savefile );
+
+	virtual void			Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, const char *damageDefName, const float damageScale, const int location );
 
 private:
-	void			Event_Activate		( idEntity *activator );
-	void			Event_LookAtTarget	( void );
-	void			Event_Start			( void );
-	void			Event_Stop			( void );
-	void			Event_Touch			( idEntity *other, trace_t *trace );
-
-	const idDecl *	CalcCurrentEffect	(void);
-	bool			UpdateStage			(void);
-	void			ExecuteStage		(void);
-
-	enum
-	{
-		ST_INIT = 0,
-		ST_LARGE,
-		ST_SMALL,
-		ST_SMOKE,
+	enum fireStage_t {
+		FIRE_LARGE,
+		FIRE_SMALL,
+		FIRE_OUT
 	};
 
-private:
-	const idDecl						*fireLargeEffect;
-	const idDecl						*fireSmallEffect;
-	const idDecl						*smokeEffect;
-	const idDecl						*effect;
-	float								damageDelay; // milliseconds
-	bool								on;
-	idStr								fxtarget;
-	const idDecl *						damage;
-	rvClientEntityPtr<rvClientEffect>	clientEffect;
+	void					StartStageEffect( void );
+	void					StopStageEffects( void );
+	void					ShrinkTargetLights( int damageTaken );
+	void					ActivateTargetsWhenOut( void );
+	void					UpdateContents( void );
+	void					Event_RestoreStageEffect( void );
 
-	int									stage;
-	int									nextTime;
+	void					Event_Touch( idEntity *other, trace_t *trace );
+	void					Event_Activate( idEntity *activator );
+	void					Event_LookAtTarget( void );
+
+	int						nextDamageTime;
+	int						stage;
+	bool					burning;
+	rvClientEntityPtr<rvClientEffect>	effect;
 };
 
-CLASS_DECLARATION( idEntity, riFireFX )
-	EVENT( EV_Activate,				riFireFX::Event_Activate )
-	EVENT( EV_LookAtTarget,			riFireFX::Event_LookAtTarget )
+// shares the event number rvEffect registers under the same name
+const idEventDef EV_FireFX_LookAtTarget( "lookAtTarget", NULL );
+const idEventDef EV_FireFX_RestoreStageEffect( "<fireFXRestoreStage>", NULL );
+
+CLASS_DECLARATION( idTrigger, riFireFX )
 	EVENT( EV_Touch,				riFireFX::Event_Touch )
+	EVENT( EV_Activate,				riFireFX::Event_Activate )
+	EVENT( EV_FireFX_LookAtTarget,	riFireFX::Event_LookAtTarget )
+	EVENT( EV_FireFX_RestoreStageEffect, riFireFX::Event_RestoreStageEffect )
 END_CLASS
 
 /*
@@ -68,21 +76,10 @@ END_CLASS
 riFireFX::riFireFX
 ================
 */
-riFireFX::riFireFX ( void ) {
-	fl.networkSync = true;
-	fl.takedamage = true;
-
-	fireLargeEffect = NULL;
-	fireSmallEffect = NULL;
-	smokeEffect = NULL;
-	effect = NULL;
-
-	damageDelay = 1000;
-	on = true;
-	damage = NULL;
-
-	stage = ST_INIT;
-	nextTime = 0;
+riFireFX::riFireFX( void ) {
+	nextDamageTime = 0;
+	stage = FIRE_LARGE;
+	burning = false;
 }
 
 /*
@@ -91,76 +88,18 @@ riFireFX::Spawn
 ================
 */
 void riFireFX::Spawn( void ) {
-	const char* fx;
+	health = spawnArgs.GetInt( "health", "100" );
+	fl.takedamage = true;
 
-	fx = spawnArgs.GetString ( "fx_fireLarge", "effects/fire/gasjet_long.fx" );
-	fireLargeEffect = ( const idDecl * )declManager->FindEffect( fx );
-	if( fireLargeEffect->IsImplicit() ) {
-		common->Warning( "Unknown large fire effect '%s' on entity '%s'", fx, GetName() );
+	nextDamageTime = gameLocal.time;
+	stage = FIRE_LARGE;
+	burning = spawnArgs.GetBool( "on", "1" );
+	UpdateContents();
+	if ( burning ) {
+		BecomeActive( TH_THINK );
+		StartStageEffect();
 	}
-	
-	fx = spawnArgs.GetString ( "fx_fireSmall", "effects/fire/gasjet.fx" );
-	fireSmallEffect = ( const idDecl * )declManager->FindEffect( fx );
-	if( fireSmallEffect->IsImplicit() ) {
-		common->Warning( "Unknown small fire effect '%s' on entity '%s'", fx, GetName() );
-	}
-	
-	fx = spawnArgs.GetString ( "fx_smoke", "effects/smoke/smolder1.fx" );
-	smokeEffect = ( const idDecl * )declManager->FindEffect( fx );
-	if( smokeEffect->IsImplicit() ) {
-		common->Warning( "Unknown smoke effect '%s' on entity '%s'", fx, GetName() );
-	}
-	
-	spawnArgs.GetFloat("damageDelay", "1000", damageDelay);
-	spawnArgs.GetBool("on", "1", on);
-
-	fx = spawnArgs.GetString ( "def_damage", "damage_painTrigger" );
-	damage = ( const idDecl * )declManager->FindType( DECL_ENTITYDEF, fx );
-	if( damage->IsImplicit() ) {
-		common->Warning( "Unknown damage '%s' on entity '%s'", fx, GetName() );
-	}
-
-	spawnArgs.GetString( "fxtarget", "", fxtarget );
-
-	nextTime = gameLocal.time;
-
-	stage = ST_INIT;
-
-	UpdateStage();
-
-    if( on ) {
-		ProcessEvent( &EV_Activate, this );
-	}		
 }
-/*
-================
-riFireFX::Think
-================
-*/
-void riFireFX::Think( void ) {
-	
-	if( clientEntities.IsListEmpty ( ) ) {
-		BecomeInactive( TH_THINK );
-
-		// Should the func_fx be removed now?
-		if( !(gameLocal.editors & EDITOR_FX) && spawnArgs.GetBool( "remove" ) ) {		
-			PostEventMS( &EV_Remove, 0 );
-		} 
-		
-		return;
-	}	
-	else if( !fxtarget.IsEmpty() ) {
-		// If activated and looking at its target then update the target information
-		ProcessEvent( &EV_LookAtTarget );
-	}	
-
-	if (UpdateStage())
-		ExecuteStage();
-
-	UpdateVisuals();
-	Present ( );
-}
-
 
 /*
 ================
@@ -168,16 +107,9 @@ riFireFX::Save
 ================
 */
 void riFireFX::Save( idSaveGame *savefile ) const {
-	savefile->WriteString( fireLargeEffect->GetName() );
-	savefile->WriteString( fireSmallEffect->GetName() );
-	savefile->WriteString( smokeEffect->GetName() );
-	savefile->WriteFloat( damageDelay );
-	savefile->WriteBool( on );
-	savefile->WriteString( fxtarget );
-	savefile->WriteString( damage->GetName() );
-	savefile->WriteInt( nextTime );
-
-	clientEffect.Save( savefile );
+	savefile->WriteInt( nextDamageTime );
+	savefile->WriteInt( stage );
+	savefile->WriteBool( burning );
 }
 
 /*
@@ -186,298 +118,180 @@ riFireFX::Restore
 ================
 */
 void riFireFX::Restore( idRestoreGame *savefile ) {
-	idStr	name;
+	savefile->ReadInt( nextDamageTime );
+	savefile->ReadInt( stage );
+	savefile->ReadBool( burning );
+	// Also repair the solid clip contents stored by older saves.
+	UpdateContents();
 
-	savefile->ReadString( name );
-	fireLargeEffect = (const idDecl *)declManager->FindEffect( name );
-	savefile->ReadString( name );
-	fireSmallEffect = (const idDecl *)declManager->FindEffect( name );
-	savefile->ReadString( name );
-	smokeEffect = (const idDecl *)declManager->FindEffect( name );
-	savefile->ReadFloat( damageDelay );
-	savefile->ReadBool( on );
-	savefile->ReadString( fxtarget );
-	savefile->ReadString( name );
-	damage = declManager->FindType( DECL_ENTITYDEF, name );
-	savefile->ReadInt( nextTime );
-
-	clientEffect.Restore( savefile );
-
-	stage = ST_INIT;
+	// Client effects restore after their owner. Reconcile on the first frame
+	// instead of allocating another loop while the saved graph is incomplete.
+	PostEventMS( &EV_FireFX_RestoreStageEffect, 0 );
 }
 
-/*
-=================
-riFireFX::ClientPredictionThink
-=================
-*/
-void riFireFX::ClientPredictionThink( void ) {
-	if ( gameLocal.isNewFrame ) {	 
-		Think ( );
-	}
-	RunPhysics();
-	Present();
-}
-
-/*
-================
-riFireFX::Event_LookAtTarget
-
-Reorients the effect entity towards its target and sets the end origin as well
-================
-*/
-void riFireFX::Event_LookAtTarget ( void ) {
-	idVec3				dir;		
-
-	if ( /*!effect ||*/ !clientEffect || fxtarget.IsEmpty() ) {
-		return;
-	}
-
-	idEntity *ent = gameLocal.FindEntity( fxtarget );
-	if( ent ) {
-		if( !idStr::Icmp( ent->GetEntityDefName(), "target_null" ) ) {
-			dir = ent->GetPhysics()->GetOrigin() - GetPhysics()->GetOrigin();
-			dir.Normalize();
-
-			clientEffect->SetEndOrigin ( ent->GetPhysics()->GetOrigin() );
-			clientEffect->SetAxis ( dir.ToMat3( ) );
-		}
-	}
-}
-
-/*
-================
-riFireFX::Think
-================
-*/
-void riFireFX::Stop( bool destroyParticles ) {
-	StopEffect ( effect, destroyParticles );
-}
-
-const idDecl * riFireFX::CalcCurrentEffect(void)
-{
-	switch (stage)
-	{
-		case ST_LARGE: return fireLargeEffect;
-		case ST_SMALL: return fireSmallEffect;
-		case ST_SMOKE: default: return smokeEffect;
-	}
-}
-
-bool riFireFX::UpdateStage(void)
-{
-	int st;
-	int fullHealth = spawnArgs.GetInt( "health" );
-	if (fullHealth > 0)
-	{
-		if(health > fullHealth / 2)
-			st = ST_LARGE;
-		else if(health > 0)
-			st = ST_SMALL;
-		else
-			st = ST_SMOKE;
-	}
-	else
-		st = ST_SMOKE;
-
-	if (stage != st)
-	{
-		stage = st;
-		return true;
-	}
-	else
-		return false;
-}
-
-void riFireFX::ExecuteStage(void)
-{
-	if (stage != ST_INIT)
-	{
-		// update effect if changed
-		const idDecl *e = CalcCurrentEffect();
-		if(e != effect)
-		{
-			Event_Stop();
-			Event_Start();
-		}
-		// clean clip
-		if (stage == ST_SMOKE)
-		{
-			GetPhysics()->SetClipModel(NULL, 1.0f);
-			//GetPhysics()->DisableClip();
-			// clear targets
-			RemoveTargets(true);
-			fl.takedamage = false;
-		}
-	}
-}
-
-/*
-================
-riFireFX::Play
-================
-*/
-bool riFireFX::Play( void ) {
-	clientEffect = PlayEffect ( effect, renderEntity.origin, renderEntity.axis, true, vec3_zero );
-	if ( clientEffect ) {
-
-		/*
-		idVec4 color = vec4_one;
-		color[0] = renderEntity.shaderParms[SHADERPARM_RED];
-		color[1] = renderEntity.shaderParms[SHADERPARM_GREEN];
-		color[2] = renderEntity.shaderParms[SHADERPARM_BLUE];
-		color[3] = renderEntity.shaderParms[SHADERPARM_ALPHA];
-		clientEffect->SetColor ( color );
-		clientEffect->SetBrightness ( renderEntity.shaderParms[ SHADERPARM_BRIGHTNESS ] );
-		*/
-		clientEffect->SetAmbient( true );
-
-		BecomeActive ( TH_THINK );
-		return true;
-	}
-	
-	return false;
-}
-
-/*
-================
-riFireFX::Event_Start
-================
-*/
-void riFireFX::Event_Start ( void ) {
-	effect = CalcCurrentEffect();
-	if( !effect || !clientEntities.IsListEmpty ( ) ) {
-		return;
-	}
-
-	if( !Play() ) {
-		if ( gameLocal.isMultiplayer && !gameLocal.isClient && !gameLocal.isListenServer ) {
-			// no effects on dedicated server
-		} else {
-			gameLocal.Warning( "Unable to play effect '%s'", effect->GetName() );
-		}
-		BecomeInactive ( TH_THINK );
-	}
-
-	ProcessEvent( &EV_LookAtTarget );
-}
-
-/*
-================
-riFireFX::Event_Stop
-================
-*/
-void riFireFX::Event_Stop ( void ) {
-	if( !effect ) {
-		return;
-	}
-
-	Stop( false );
+void riFireFX::Event_RestoreStageEffect( void ) {
+	static const char * const stageEffects[] = { "fx_fireLarge", "fx_fireSmall", "fx_smoke" };
 	effect = NULL;
-	clientEffect = NULL;
+	if ( !burning || stage < FIRE_LARGE || stage > FIRE_OUT ) {
+		StopStageEffects();
+		return;
+	}
+	const idDecl *stageDecls[3];
+	for ( int i = FIRE_LARGE; i <= FIRE_OUT; ++i ) {
+		stageDecls[i] = gameLocal.GetEffect( spawnArgs, stageEffects[i] );
+	}
+	for ( rvClientEntity *cent = clientEntities.Next(); cent != NULL; cent = cent->bindNode.Next() ) {
+		if ( !cent->IsType( rvClientEffect::Type ) ) {
+			continue;
+		}
+		rvClientEffect *fx = static_cast<rvClientEffect *>( cent );
+		bool isStageEffect = false;
+		for ( int i = FIRE_LARGE; i <= FIRE_OUT; ++i ) {
+			isStageEffect |= stageDecls[i] != NULL && fx->GetRenderEffect()->declEffect == stageDecls[i];
+		}
+		if ( !isStageEffect ) {
+			continue;
+		}
+		if ( fx->GetRenderEffect()->declEffect == stageDecls[stage] && !effect.IsValid() ) {
+			effect = fx;
+		} else {
+			fx->Stop( true );
+		}
+	}
+	if ( effect.IsValid() ) {
+		Event_LookAtTarget();
+	} else {
+		StartStageEffect();
+	}
+}
+
+// Match common/shot_clip: freeze projectiles hit the flame, but players and
+// squadmates can cross it and receive touch damage. A quenched/disabled vent
+// must not remain an invisible wall or absorb shots meant for enemies beyond.
+void riFireFX::UpdateContents( void ) {
+	GetPhysics()->SetContents( burning && stage < FIRE_OUT ? CONTENTS_PROJECTILE | CONTENTS_TRIGGER : 0 );
 }
 
 /*
-=================
-riFireFX::Event_Activate
-=================
+================
+riFireFX::StartStageEffect
+================
 */
-void riFireFX::Event_Activate( idEntity *activator ) {
-	// Stop the effect if its already playing
-	if( !clientEntities.IsListEmpty ( ) ) {
-		Event_Stop ( );
-	} else {
-		Event_Start ( );
+void riFireFX::StartStageEffect( void ) {
+	static const char * const stageEffects[] = { "fx_fireLarge", "fx_fireSmall", "fx_smoke" };
+
+	if ( stage < FIRE_LARGE || stage > FIRE_OUT ) {
+		return;
+	}
+	const idMat3 upright = ( -GetPhysics()->GetGravityNormal() ).ToMat3();
+	effect = PlayEffect( stageEffects[ stage ], GetPhysics()->GetOrigin(), upright, true );
+	Event_LookAtTarget();
+	PostEventMS( &EV_FireFX_LookAtTarget, 0 );
+}
+
+/*
+================
+riFireFX::StopStageEffects
+================
+*/
+void riFireFX::StopStageEffects( void ) {
+	StopEffect( "fx_fireLarge" );
+	StopEffect( "fx_fireSmall" );
+	StopEffect( "fx_smoke" );
+}
+
+/*
+================
+riFireFX::ShrinkTargetLights
+
+Each light starts at its own light_radius. A fire that loses a fraction of its
+health takes that fraction, split across the light's fireCount fires, off the
+light's current radius, so several fires feeding one light each dim a share.
+================
+*/
+void riFireFX::ShrinkTargetLights( int damageTaken ) {
+	const float maxHealth = spawnArgs.GetFloat( "health", "100" );
+	if ( maxHealth <= 0.0f ) {
+		return;
 	}
 
-	ActivateTargets( activator );
+	for ( int i = 0; i < targets.Num(); i++ ) {
+		idEntity *ent = targets[ i ].GetEntity();
+		if ( ent == NULL || !ent->IsType( idLight::GetClassType() ) ) {
+			continue;
+		}
+		idLight *light = static_cast<idLight *>( ent );
+
+		const idVec3 baseRadius = light->spawnArgs.GetVector( "light_radius", "320 320 320" );
+		const float fireCount = light->spawnArgs.GetFloat( "fireCount", "1" );
+		if ( baseRadius.x <= 0.0f || fireCount <= 0.0f ) {
+			continue;
+		}
+
+		const float current = light->GetRadius().x / baseRadius.x;
+		const float scale = idMath::ClampFloat( 0.0f, 1.0f, current - ( damageTaken / maxHealth ) / fireCount );
+		light->SetRadiusXYZ( baseRadius.x * scale, baseRadius.y * scale, baseRadius.z * scale );
+	}
 }
 
 /*
-============
+================
+riFireFX::ActivateTargetsWhenOut
+
+Lights were dimmed along the way; everything else is triggered now.
+================
+*/
+void riFireFX::ActivateTargetsWhenOut( void ) {
+	for ( int i = 0; i < targets.Num(); i++ ) {
+		idEntity *ent = targets[ i ].GetEntity();
+		if ( ent == NULL || ent->IsType( idLight::GetClassType() ) ) {
+			continue;
+		}
+		if ( ent->RespondsTo( EV_Activate ) || ent->HasSignal( SIG_TRIGGER ) ) {
+			ent->Signal( SIG_TRIGGER );
+			ent->ProcessEvent( &EV_Activate, this );
+		}
+		for ( int j = 0; j < MAX_RENDERENTITY_GUI; j++ ) {
+			if ( ent->GetRenderEntity()->gui[ j ] ) {
+				ent->GetRenderEntity()->gui[ j ]->Trigger( gameLocal.time );
+			}
+		}
+	}
+}
+
+/*
+================
 riFireFX::Damage
-============
+
+Only damage from a def with "filter_freeze" affects the fire.
+================
 */
 void riFireFX::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, const char *damageDefName, const float damageScale, const int location ) {
-	if ( forwardDamageEnt.IsValid() ) {
-		forwardDamageEnt->Damage( inflictor, attacker, dir, damageDefName, damageScale, location );
-		return;
-	}
-
-	if ( !fl.takedamage ) {
-		return;
-	}
-
-	// filter damage
 	const idDict *damageDef = gameLocal.FindEntityDefDict( damageDefName, false );
-	if ( !damageDef ) {
-		gameLocal.Warning( "Unknown damageDef '%s' on '%s'", damageDefName, GetName() );
+	if ( damageDef == NULL ) {
+		gameLocal.Warning( "Unknown damageDef '%s'", damageDefName );
+		return;
+	}
+	if ( health <= 0 || !burning || !damageDef->GetBool( "filter_freeze" ) ) {
 		return;
 	}
 
-	// If the filter isn't matched then ignore it
-	if ( !damageDef->GetBool ( "filter_freeze" ) ) {
-		return;
+	const int oldHealth = health;
+	idTrigger::Damage( inflictor, attacker, dir, damageDefName, damageScale, location );
+	ShrinkTargetLights( oldHealth - Max( health, 0 ) );
+
+	if ( stage == FIRE_LARGE && health > 0 && health < spawnArgs.GetInt( "health", "100" ) / 2 ) {
+		StopEffect( "fx_fireLarge" );
+		stage = FIRE_SMALL;
+		StartStageEffect();
 	}
-
-	int lastHealth = health;
-
-	if ( !inflictor ) {
-		inflictor = gameLocal.world;
+	if ( stage < FIRE_OUT && health <= 0 ) {
+		StopStageEffects();
+		stage = FIRE_OUT;
+		UpdateContents();
+		StartStageEffect();
+		ActivateTargetsWhenOut();
 	}
-
-	if ( !attacker ) {
-		attacker = gameLocal.world;
-	}
-
-	float power;
-	switch (stage)
-	{
-		case ST_LARGE: power = 2.0f; break;
-		case ST_SMALL: power = 5.0f; break;
-		case ST_SMOKE: power = 10.0f; break;
-		default: power = 1.0f; break;
-	}
-
-	int	damage = damageDef->GetInt( "damage" );
-	damage = idMath::Ftoi((float)damage * damageScale * power);
-
-	// inform the attacker that they hit someone
-	attacker->DamageFeedback( this, inflictor, damage );
-	if ( damage ) {
-		// do the damage
-		//jshepard: this is kinda important, no?
-		health -= damage;
-
-		if ( health <= 0 ) {
-			if ( health < -999 ) {
-				health = -999;
-			}
-
-			Killed( inflictor, attacker, damage, dir, location );
-		} else {
-			Pain( inflictor, attacker, damage, dir, location );
-		}
-	}
-
-	// check health changed
-	if (lastHealth == health)
-		return;
-
-	// update effect stage
-	if (UpdateStage())
-		ExecuteStage();
-}
-
-/*
-================
-riFireFX::Killed
-================
-*/
-void riFireFX::Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location ) {
-	// update effect stage
-	if (UpdateStage())
-		ExecuteStage();
 }
 
 /*
@@ -486,32 +300,64 @@ riFireFX::Event_Touch
 ================
 */
 void riFireFX::Event_Touch( idEntity *other, trace_t *trace ) {
-	const bool playerOnly = true;
-
-	if (!other || !on)
-		return;
-
-	if (!damage || damage->IsImplicit())
-		return;
-
-	if ((stage != ST_LARGE && stage != ST_SMALL) || health <= 0)
-		return;
-
-	// RAVEN BEGIN
-	// kfuller: playeronly flag
-	// jnewquist: Use accessor for static class type
-	if ( playerOnly && !other->IsType( idPlayer::GetClassType() ) ) {
+	if ( !burning || stage >= FIRE_OUT || gameLocal.time < nextDamageTime ) {
 		return;
 	}
-	// RAVEN END
+	if ( other == NULL || !other->IsType( idActor::GetClassType() ) ) {
+		return;
+	}
 
-	if ( gameLocal.time >= nextTime ) {
-		float damageScale = stage != ST_SMALL ? 0.5f : 1.0f;
-		other->Damage( this, NULL, vec3_origin, damage->GetName(), damageScale, INVALID_JOINT );
+	other->Damage( this, NULL, vec3_origin, spawnArgs.GetString( "def_damage", "damage_painTrigger" ), 1.0f, INVALID_JOINT );
+	nextDamageTime = gameLocal.time + spawnArgs.GetInt( "damageDelay", "1000" );
+}
 
-		ActivateTargets( other );
-		//CallScript( other );
+/*
+================
+riFireFX::Event_Activate
 
-		nextTime = gameLocal.time + /*SEC2MS*/( damageDelay );
+Toggles the fire on and off.
+================
+*/
+void riFireFX::Event_Activate( idEntity *activator ) {
+	burning = !burning;
+	UpdateContents();
+	if ( !burning ) {
+		BecomeInactive( TH_THINK );
+		StopStageEffects();
+		return;
+	}
+	BecomeActive( TH_THINK );
+	StartStageEffect();
+}
+
+/*
+================
+riFireFX::Event_LookAtTarget
+
+Aims the running effect at the first fxtarget.
+
+idVec3::ToMat3() keeps the vector's length in the forward and up rows, so the
+direction must be unit length. m04's heat-exchanger jets aim at targets about
+100 units away; an unnormalised axis scaled them a hundredfold and scattered
+the flames far outside the tunnel, leaving the vents with no visible effect.
+================
+*/
+void riFireFX::Event_LookAtTarget( void ) {
+	rvClientEffect *fx = effect.GetEntity();
+	if ( fx == NULL ) {
+		return;
+	}
+	for ( const idKeyValue *kv = spawnArgs.MatchPrefix( "fxtarget" ); kv != NULL; kv = spawnArgs.MatchPrefix( "fxtarget", kv ) ) {
+		idEntity *target = gameLocal.FindEntity( kv->GetValue() );
+		if ( target == NULL ) {
+			continue;
+		}
+		idVec3 dir = target->GetPhysics()->GetOrigin() - GetPhysics()->GetOrigin();
+		if ( dir.Normalize() < idMath::FLOAT_EPSILON ) {
+			continue;
+		}
+		fx->SetEndOrigin( target->GetPhysics()->GetOrigin() );
+		fx->SetAxis( dir.ToMat3() );
+		return;
 	}
 }

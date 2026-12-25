@@ -213,6 +213,11 @@ public:
 //	void					PlayAnim				( int channel, const char *name, int blendFrames );
 
 	virtual void			GuidedProjectileIncoming( idGuidedProjectile * projectile );
+#ifdef _Q4XBASE
+	// degrees added to the driver's field of view; parts set it (a boost widening the view)
+	void					SetFovOffset			( float offset ) { fovOffset = offset; }
+	float					GetFovOffset			( void ) const { return fovOffset; }
+#endif
 protected:
 
 	void					SelectWeapon			( int weapon );
@@ -299,6 +304,9 @@ protected:
 	float						crashVelocityLarge;
 
 	bool						alwaysImpactDamage;
+#ifdef _Q4XBASE
+	float						fovOffset;
+#endif
 
 	void					UpdateIncomingProjectiles( void );
 	

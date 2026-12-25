@@ -139,6 +139,16 @@ idAI::idAI ( void ) {
 	actionAnimNum	= 0;
 	actionSkipTime	= 0;
 	actionTime		= 0;
+#ifdef _Q4XBASE
+	freezeFactor			= 0.0f;
+	frozenSolidTime			= -1;
+	frozenLocation			= INVALID_JOINT;
+	freezeOverlay			= NULL;
+	retchBuffOverlay		= NULL;
+	statusBaseOverlay		= NULL;
+	retchDamageDealt		= 1.0f;
+	retchDamageTaken		= 1.0f;
+#endif
 }
 
 /*
@@ -351,6 +361,10 @@ void idAI::Save( idSaveGame *savefile ) const {
 	actionMeleeAttack.Save ( savefile );
 	actionLeapAttack.Save ( savefile );
 	actionJumpBack.Save ( savefile );
+
+#ifdef _Q4XBASE
+	SaveAwakeningState( savefile );
+#endif
 }
 
 /*
@@ -571,6 +585,10 @@ void idAI::Restore( idRestoreGame *savefile ) {
 	// create combat collision hull for exact collision detection, do initial set un-hidden
 	SetCombatModel();
 	LinkCombat();
+
+#ifdef _Q4XBASE
+	RestoreAwakeningState( savefile );
+#endif
 }
 
 /*
@@ -1136,6 +1154,16 @@ idAI::Think
 =====================
 */
 void idAI::Think( void ) {
+#ifdef _Q4XBASE
+	// Status lifetimes continue outside the player's PVS.
+	if ( freezeFactor > 0.0f || IsFrozenSolid() ) {
+		UpdateFreeze();
+	}
+	idAI *buffOwner = retchBuffOwner.GetEntity();
+	if ( retchBuffOverlay != NULL && ( buffOwner == NULL || buffOwner->aifl.dead ) ) {
+		ClearRetchBuff( buffOwner );
+	}
+#endif
 
 	// if we are completely closed off from the player, don't do anything at all
 	if ( CheckDormant() ) {
@@ -5191,4 +5219,229 @@ void idAI::ExecScriptFunction ( rvScriptFuncUtility& func, idEntity** parm, int 
 			func.RemoveIndex( 0 );
 	}
 }
+
+// freezing's overlays and shatter damage (see "Freezing" below)
+static const char * const AI_FREEZE_OVERLAY			= "common/freeze_overlay1";
+static const char * const AI_FROZEN_OVERLAY			= "common/freeze_death_overlay";
+static const char * const AI_FROZEN_SHATTER_DAMAGE	= "damage_freezegib";
+/*
+===============================================================================
+
+	Freezing
+
+	A "freezeEnemies" projectile chills the AI it hits (AddFreeze, from
+	idProjectile::Collide). Chill slows the AI's animation, shows
+	"common/freeze_overlay1" past a light frost and thaws over a few seconds;
+	it cannot go past 0.9 that way. "filter_freeze" damage that would kill the
+	AI freezes it solid instead (FreezeSolid, from idActor::Damage): it stops
+	dead under "common/freeze_death_overlay" with "snd_freezeDeathBegin", and
+	shatters through "damage_freezegib" four seconds later, or at once when
+	anything else kills it.
+
+===============================================================================
+*/
+
+static const float	AI_FREEZE_MAX_CHILL			= 0.9f;
+static const float	AI_FREEZE_THAW_PER_SECOND	= 0.3f;
+static const float	AI_FREEZE_OVERLAY_ABOVE		= 0.15f;
+static const float	AI_FROZEN_ANIM_RATE			= 0.001f;
+static const int	AI_FROZEN_SHATTER_DELAY		= 4000;
+
+/*
+=====================
+idAI::IsFrozenSolid
+=====================
+*/
+bool idAI::IsFrozenSolid ( void ) const {
+	return frozenSolidTime >= 0;
+}
+
+/*
+=====================
+idAI::SetFreezeFactor
+=====================
+*/
+void idAI::SetFreezeFactor ( float factor ) {
+	freezeFactor = idMath::ClampFloat( 0.0f, IsFrozenSolid() ? 1.0f : AI_FREEZE_MAX_CHILL, factor );
+
+	// the animation slows with the square of the chill, to a quarter, and stops when frozen solid
+	const float warmth = 1.0f - freezeFactor;
+	const float rate = IsFrozenSolid() ? AI_FROZEN_ANIM_RATE : warmth * warmth * 0.75f + 0.25f;
+	animator.SetPlaybackRateScale( rate );
+}
+
+/*
+=====================
+idAI::SetFreezeOverlay
+
+Clears the overlay only when the freeze put it there.
+=====================
+*/
+void idAI::SetFreezeOverlay ( const char *material ) {
+	if ( freezeOverlay == NULL && retchBuffOverlay == NULL ) {
+		statusBaseOverlay = renderEntity.overlayShader;
+	}
+	freezeOverlay = material != NULL ? declManager->FindMaterial( material ) : NULL;
+	UpdateStatusOverlay();
+}
+
+void idAI::UpdateStatusOverlay( void ) {
+	renderEntity.overlayShader = freezeOverlay != NULL ? freezeOverlay :
+		( retchBuffOverlay != NULL ? retchBuffOverlay : statusBaseOverlay );
+	UpdateVisuals();
+}
+
+/*
+=====================
+idAI::AddFreeze
+=====================
+*/
+void idAI::AddFreeze ( float amount ) {
+	if ( IsFrozenSolid() || health <= 0 || aifl.dead ) {
+		return;
+	}
+	SetFreezeFactor( freezeFactor + amount );
+}
+
+/*
+=====================
+idAI::FreezeSolid
+=====================
+*/
+void idAI::FreezeSolid ( int location ) {
+	if ( IsFrozenSolid() ) {
+		return;
+	}
+	if ( DebugActions() ) {
+		gameLocal.Printf( "%d %s: frozen solid\n", gameLocal.time, name.c_str() );
+	}
+	frozenSolidTime = gameLocal.time;
+	frozenLocation = location;
+	SetFreezeFactor( 1.0f );
+	SetFreezeOverlay( AI_FROZEN_OVERLAY );
+
+	StartSound( "snd_freezeDeathBegin", SND_CHANNEL_VOICE, 0, false, NULL );
+	StartSound( "snd_freezeDeathBegin", SND_CHANNEL_VOICE2, 0, false, NULL );
+	StartSound( "snd_freezeDeathBegin", SND_CHANNEL_DAMAGE, 0, false, NULL );
+
+	// hold still, and break into pieces when shattered
+	DisableAnimState( ANIMCHANNEL_TORSO );
+	DisableAnimState( ANIMCHANNEL_LEGS );
+	StopMove( MOVE_STATUS_DONE );
+	spawnArgs.Set( "gib", "1" );
+}
+
+/*
+=====================
+idAI::UpdateFreeze
+=====================
+*/
+void idAI::UpdateFreeze ( void ) {
+	if ( IsFrozenSolid() ) {
+		SetFreezeFactor( 1.0f );
+		if ( gameLocal.time - frozenSolidTime >= AI_FROZEN_SHATTER_DELAY || health <= 0 ) {
+			if ( DebugActions() ) {
+				gameLocal.Printf( "%d %s: shatters\n", gameLocal.time, name.c_str() );
+			}
+			frozenSolidTime = -1;
+			SetFreezeFactor( 0.0f );
+			SetFreezeOverlay( NULL );
+			if ( gameLocal.FindEntityDefDict( AI_FROZEN_SHATTER_DAMAGE, false ) ) {
+				Damage( gameLocal.world, gameLocal.world, idVec3( 0.0f, 0.0f, 1.0f ), AI_FROZEN_SHATTER_DAMAGE, 1000.0f, frozenLocation );
+			}
+		}
+		return;
+	}
+	SetFreezeFactor( freezeFactor - AI_FREEZE_THAW_PER_SECOND * MS2SEC( gameLocal.msec ) );
+	SetFreezeOverlay( freezeFactor > AI_FREEZE_OVERLAY_ABOVE ? AI_FREEZE_OVERLAY : NULL );
+}
+
+bool idAI::ApplyRetchBuff( idAI *owner, float dealt, float taken, const idMaterial *overlay ) {
+	if ( owner == NULL || ( retchBuffOwner.GetEntity() != NULL && retchBuffOwner.GetEntity() != owner ) ) {
+		return false;
+	}
+	if ( freezeOverlay == NULL && retchBuffOverlay == NULL ) {
+		statusBaseOverlay = renderEntity.overlayShader;
+	}
+	retchBuffOwner = owner;
+	retchDamageDealt = dealt;
+	retchDamageTaken = taken;
+	retchBuffOverlay = overlay;
+	UpdateStatusOverlay();
+	return true;
+}
+
+void idAI::ClearRetchBuff( idAI *owner ) {
+	if ( retchBuffOwner.GetEntity() != owner ) {
+		return;
+	}
+	retchBuffOwner = NULL;
+	retchDamageDealt = 1.0f;
+	retchDamageTaken = 1.0f;
+	retchBuffOverlay = NULL;
+	UpdateStatusOverlay();
+}
+
+void idAI::SaveAwakeningState( idSaveGame *savefile ) const {
+	savefile->WriteFloat( freezeFactor );
+	savefile->WriteInt( frozenSolidTime );
+	savefile->WriteInt( frozenLocation );
+	savefile->WriteMaterial( freezeOverlay );
+	savefile->WriteMaterial( freezeOverlay != NULL || retchBuffOverlay != NULL ? statusBaseOverlay : renderEntity.overlayShader );
+	retchBuffOwner.Save( savefile );
+	savefile->WriteFloat( retchDamageDealt );
+	savefile->WriteFloat( retchDamageTaken );
+	savefile->WriteMaterial( retchBuffOverlay );
+}
+
+void idAI::RestoreAwakeningState( idRestoreGame *savefile ) {
+	{
+		savefile->ReadFloat( freezeFactor );
+		savefile->ReadInt( frozenSolidTime );
+		savefile->ReadInt( frozenLocation );
+		savefile->ReadMaterial( freezeOverlay );
+		savefile->ReadMaterial( statusBaseOverlay );
+		retchBuffOwner.Restore( savefile );
+		savefile->ReadFloat( retchDamageDealt );
+		savefile->ReadFloat( retchDamageTaken );
+		savefile->ReadMaterial( retchBuffOverlay );
+		if ( !( freezeFactor >= 0.0f && freezeFactor <= 1.0f ) || frozenSolidTime < -1 || frozenSolidTime > gameLocal.time ||
+			 !( retchDamageDealt >= 0.0f && retchDamageDealt <= 1000.0f ) ||
+			 !( retchDamageTaken >= 0.0f && retchDamageTaken <= 1000.0f ) ) {
+			savefile->Error( "idAI::Restore: invalid Awakening status" );
+		}
+		UpdateStatusOverlay();
+		return;
+	}
+
+	// v3 saved disabled animation states and the ice shader, but omitted the
+	// shatter timer. Recover solid ice with a fresh four-second timer. Partial
+	// chill safely thaws; its original amount and underlying speed are unknown.
+	if ( renderEntity.overlayShader == NULL ) {
+		return;
+	}
+	const bool frozen = renderEntity.overlayShader == declManager->FindMaterial( AI_FROZEN_OVERLAY, false );
+	const bool chilled = renderEntity.overlayShader == declManager->FindMaterial( AI_FREEZE_OVERLAY, false );
+	if ( ( frozen || chilled ) && renderEntity.overlayShader != NULL ) {
+		if ( frozen && health > 0 && !aifl.dead ) {
+			frozenSolidTime = gameLocal.time;
+			freezeFactor = 1.0f;
+			freezeOverlay = renderEntity.overlayShader;
+			animator.SetPlaybackRateScale( AI_FROZEN_ANIM_RATE );
+		}
+		for ( int channel = ANIMCHANNEL_ALL; channel < ANIM_NumAnimChannels; ++channel ) {
+			idAnimBlend *anim = animator.CurrentAnim( channel );
+			const float rate = IsFrozenSolid() ? AI_FROZEN_ANIM_RATE : ( anim->Anim() != NULL ? anim->Anim()->GetPlaybackRate() : 1.0f );
+			anim->SetPlaybackRate( gameLocal.time, rate );
+		}
+		UpdateStatusOverlay();
+	} else if ( renderEntity.overlayShader != NULL &&
+		( renderEntity.overlayShader == declManager->FindMaterial( "common/defense_boost_overlay", false ) ||
+		  renderEntity.overlayShader == declManager->FindMaterial( "common/damage_boost_overlay", false ) ) ) {
+		// Retch restore events reconstruct v3 buffs after all allies restore.
+		renderEntity.overlayShader = NULL;
+		UpdateVisuals();
+	}
+}
+
 #endif

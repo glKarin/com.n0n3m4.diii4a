@@ -468,6 +468,10 @@ idActor::idActor( void )
 
 	lightningEffects = 0;
 	lightningNextTime = 0;
+#ifdef _Q4XBASE
+	damageDealtScale	= 1.0f;
+	damageTakenScale	= 1.0f;
+#endif
 }
 
 /*
@@ -3853,3 +3857,36 @@ void idActor::GuidedProjectileIncoming( idGuidedProjectile *projectile )
 	}
 }
 // RAVEN END
+
+#ifdef _Q4XBASE
+/*
+============
+idActor::ApplyDamage
+
+Raw damage still goes through AdjustHealthByDamage, so undying AI stay alive,
+and picks its pain animation from whatever SetPainType last chose.
+============
+*/
+void idActor::ApplyDamage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, int damage, int location ) {
+	if ( !fl.takedamage || damage <= 0 ) {
+		return;
+	}
+
+	if ( !inflictor ) {
+		inflictor = gameLocal.world;
+	}
+	if ( !attacker ) {
+		attacker = gameLocal.world;
+	}
+
+	AdjustHealthByDamage( damage );
+	if ( health <= 0 ) {
+		if ( health < -999 ) {
+			health = -999;
+		}
+		Killed( inflictor, attacker, damage, dir, location );
+	} else {
+		Pain( inflictor, attacker, damage, dir, location );
+	}
+}
+#endif

@@ -2130,15 +2130,3 @@ void rvMIRVProjectile::Event_LaunchWarheads( void ) {
 }
 // RAVEN END
 
-
-// Awakening BEGIN
-class riProjectileSpaceRocket : public idProjectile {
-public:
-
-	CLASS_PROTOTYPE( riProjectileSpaceRocket );
-};
-
-CLASS_DECLARATION( idProjectile, riProjectileSpaceRocket )
-END_CLASS
-// Awakening END
-

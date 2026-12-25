@@ -10748,6 +10748,11 @@ float idPlayer::CalcFov( bool honorZoom ) {
 		} else {
 			fov = zoomFov.GetCurrentValue( gameLocal.time );
 		}
+#ifdef _Q4XBASE
+		if ( vehicle ) {
+			fov += vehicle->GetFovOffset();
+		}
+#endif
 	} else {
 		if ( zoomFov.IsDone( gameLocal.time ) ) {
  			fov = ( honorZoom && zoomed && weapon ) ? weapon->GetZoomFov() : DefaultFov();

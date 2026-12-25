@@ -242,7 +242,7 @@ endif()
 if(ENABLE_ETC2)
 if(CORE OR RAVEN OR HUMANHEAD OR SPLASHDAMAGE)
 add_subdirectory(renderer/etc/EtcLib)
-set(local_libs "idtech4_EtcLib")
+set(local_libs ${local_libs} "idtech4_EtcLib")
 
 set(CORE_DEFINES "${CORE_DEFINES};_COMPRESSION_IMAGE_ETC2")
 message(STATUS "Build ETC2 compression image support")
@@ -2837,13 +2837,18 @@ if(Q4XBASE)
 	# q4xbase game source
 	set(src_q4xbase ${base_q4game_src})
 	set(q4xbase_game_src
+			DOTEntity.cpp
 			FireFX.cpp
+			ObjectiveBeacon.cpp
+			SpaceRocket.cpp
 			ai/Monster_PainLord.cpp
 			ai/Monster_Retch.cpp
 			ai/Monster_Tank.cpp
 			ai/Monster_Valkaryne.cpp
 			ai/Monster_Walker.cpp
-			vehicle/Vehicle_SpeederBike.cpp
+			vehicle/SpeederBike.cpp
+			vehicle/CockpitWeapons.cpp
+			vehicle/TurretGun.cpp
 			weapon/WeaponFreezeGun.cpp
 			weapon/WeaponGoobGun.cpp
 			weapon/WeaponSpikeGun.cpp

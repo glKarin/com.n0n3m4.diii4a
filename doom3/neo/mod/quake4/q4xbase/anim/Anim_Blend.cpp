@@ -3439,6 +3439,9 @@ idAnimator::idAnimator() {
 // jshepard:
 	rateMultiplier			= 1;
 // RAVEN END
+#ifdef _Q4XBASE
+	playbackRateScale		= 1.0f;
+#endif
 
 	frameBounds.Clear();
 
@@ -3903,7 +3906,11 @@ void idAnimator::CycleAnim( int channelNum, int animNum, int currentTime, int bl
 	}
 	
 	PushAnims( channelNum, currentTime, blendTime );
+#ifdef _Q4XBASE
+	channels[ channelNum ][ 0 ].CycleAnim( modelDef, animNum, currentTime, blendTime, rateMultiplier * playbackRateScale );
+#else
 	channels[ channelNum ][ 0 ].CycleAnim( modelDef, animNum, currentTime, blendTime, rateMultiplier );
+#endif
 	if ( entity ) {
 		entity->BecomeActive( TH_ANIMATE );
 	}
@@ -3936,7 +3943,11 @@ void idAnimator::PlayAnim( int channelNum, int animNum, int currentTime, int ble
 	}
 	
 	PushAnims( channelNum, currentTime, blendTime );
+#ifdef _Q4XBASE
+	channels[ channelNum ][ 0 ].PlayAnim( modelDef, animNum, currentTime, blendTime, rateMultiplier * playbackRateScale );
+#else
 	channels[ channelNum ][ 0 ].PlayAnim( modelDef, animNum, currentTime, blendTime, rateMultiplier );
+#endif
 	if ( entity ) {
 		entity->BecomeActive( TH_ANIMATE );
 	}
@@ -6058,3 +6069,25 @@ void idAnim::Write( SerialOutputStream &stream ) const
 }
 #endif
 // RAVEN END
+
+#ifdef _Q4XBASE
+/*
+=====================
+idAnimator::SetPlaybackRate
+=====================
+*/
+void idAnimator::SetPlaybackRateScale( float scale ) {
+	scale = idMath::ClampFloat( 0.001f, 1.0f, scale );
+	if ( scale == playbackRateScale ) {
+		return;
+	}
+	const float ratio = scale / playbackRateScale;
+	for ( int channel = ANIMCHANNEL_ALL; channel < ANIM_NumAnimChannels; ++channel ) {
+		for ( int blend = 0; blend < ANIM_MaxAnimsPerChannel; ++blend ) {
+			idAnimBlend &anim = channels[ channel ][ blend ];
+			anim.SetPlaybackRate( gameLocal.time, anim.GetPlaybackRate() * ratio );
+		}
+	}
+	playbackRateScale = scale;
+}
+#endif

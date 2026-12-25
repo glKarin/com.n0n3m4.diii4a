@@ -6820,3 +6820,40 @@ void idEntity::Event_ControlPercentToWin(void)
 	idThread::ReturnFloat(0.0f);
 }
 // Awakening END
+
+#ifdef _Q4XBASE
+/*
+============
+idEntity::ApplyDamage
+
+Takes an already worked-out amount of damage off health and reports the pain
+or the death. Damage() ends here; so does damage that an entity deals on its
+own schedule, such as a burn ticking once a second.
+============
+*/
+void idEntity::ApplyDamage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, int damage, int location ) {
+	if ( !fl.takedamage || !damage ) {
+		return;
+	}
+
+	if ( !inflictor ) {
+		inflictor = gameLocal.world;
+	}
+
+	if ( !attacker ) {
+		attacker = gameLocal.world;
+	}
+
+	health -= damage;
+
+	if ( health <= 0 ) {
+		if ( health < -999 ) {
+			health = -999;
+		}
+
+		Killed( inflictor, attacker, damage, dir, location );
+	} else {
+		Pain( inflictor, attacker, damage, dir, location );
+	}
+}
+#endif

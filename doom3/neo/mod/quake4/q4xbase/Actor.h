@@ -257,6 +257,17 @@ public:
 	virtual bool			IsCrouching				( void ) const {return false;};
 
 	virtual bool			SkipImpulse( idEntity* ent, int id );
+#ifdef _Q4XBASE
+	virtual void			ApplyDamage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, int damage, int location );
+	// picks the pain animation family ("pain_<type>") for damage applied without a damage def
+	void					SetPainType( const char *type ) { painType = type; }
+
+	// Scales on the damage this actor deals and takes (1 = unchanged).
+	// AI status modifiers are composed by the virtual accessors.
+	void					SetDamageScales( float dealt, float taken ) { damageDealtScale = dealt; damageTakenScale = taken; }
+	virtual float			GetDamageDealtScale( void ) const { return damageDealtScale; }
+	virtual float			GetDamageTakenScale( void ) const { return damageTakenScale; }
+#endif
 
 	int						lightningNextTime;
 	int						lightningEffects;
@@ -351,7 +362,11 @@ protected:
 
 	// Add some dynamic externals for debugging
 	virtual void			GetDebugInfo		( debugInfoProc_t proc, void* userData );
-// RAVEN END	
+	// RAVEN END
+#ifdef _Q4XBASE
+	float					damageDealtScale;
+	float					damageTakenScale;
+#endif
 
 protected:
 
