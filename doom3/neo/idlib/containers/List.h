@@ -336,6 +336,8 @@ class idList
 	    }
 #endif
 
+		void			AppendPODData(const void *data, int length);
+
 #if defined(_HUMANHEAD) || defined(_SPLASHDAMAGE)
 	protected:
 #elif defined(_HEXENEOC)
@@ -1687,5 +1689,18 @@ ID_INLINE bool idList<type>::RemoveRange( int low, int high ) {
 }
 
 #endif
+
+template< class type >
+ID_INLINE void idList<type>::AppendPODData(const void *data, int length)
+{
+	assert(length % sizeof(type) == 0);
+
+	int oldOffset = num * sizeof(type);
+	idList<type> tmp;
+	tmp.SetNum(num + length / sizeof(type));
+	memcpy(tmp.list, list, oldOffset);
+	memcpy((byte *)tmp.list + oldOffset, data, length);
+	Swap(tmp);
+}
 
 #endif /* !__LIST_H__ */

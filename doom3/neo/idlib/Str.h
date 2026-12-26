@@ -520,6 +520,10 @@ class idStr
         static int          	Joint(idStr &ret, const idList<idStr> &list, const char *ch = ",");
         static int          	JointUnique(idStr &ret, const idList<idStr> &list, const char *ch = ",");
 		static void 			StripWhitespace(idStr &str);
+		void					Format(const char *text, ...);
+		void					Format(const char *text, va_list ap);
+		void					AppendFormat(const char *text, ...);
+		void					AppendFormat(const char *text, va_list ap);
 
 #ifdef _SPLASHDAMAGE //karin: compat for DOOM3
 		void				operator=(const wchar_t *text);

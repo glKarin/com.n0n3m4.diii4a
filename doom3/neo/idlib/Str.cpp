@@ -3273,6 +3273,44 @@ void idStr::StripWhitespace(idStr &str)
 	str.StripLeading(' ');
 }
 
+void idStr::Format(const char *text, ...)
+{
+	va_list ap;
+	va_start(ap, text);
+	sprintf(*this, text, ap);
+	va_end(ap);
+}
+
+void idStr::Format(const char *text, va_list ap)
+{
+	sprintf(*this, text, ap);
+}
+
+void idStr::AppendFormat(const char *fmt, ...)
+{
+	int l;
+	va_list argptr;
+	char buffer[32000];
+
+	va_start(argptr, fmt);
+	l = idStr::vsnPrintf(buffer, sizeof(buffer)-1, fmt, argptr);
+	va_end(argptr);
+	buffer[sizeof(buffer)-1] = '\0';
+
+	Append(buffer, l);
+}
+
+void idStr::AppendFormat(const char *fmt, va_list argptr)
+{
+	int l;
+	char buffer[32000];
+
+	l = idStr::vsnPrintf(buffer, sizeof(buffer)-1, fmt, argptr);
+	buffer[sizeof(buffer)-1] = '\0';
+
+	Append(buffer, l);
+}
+
 #ifdef _SPLASHDAMAGE //karin: for convert from vchar string
 void idStr::operator=(const wchar_t *text) {
 	idStr tmp = WStrToStr(text);
