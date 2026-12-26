@@ -36,6 +36,7 @@ public:
         T value; // pointer type data
         int numValue; // data value count; uniform variant maybe not vec4 in GLSL shader
         GLint location; // uniform variant location
+        bool isSet;
     };
     shaderHandle_t 				                    shaderProgram;
     rvNewShaderStageParm<int[4]>					shaderParms[MAX_SHADER_PARMS];
@@ -51,11 +52,39 @@ private:
 
     template<class T>
     GLint GetLocation(const shaderProgram_t *shader, rvNewShaderStageParm<T> *p) {
-        if(p->location >= 0)
+        if(p->location >= 0 || p->isSet)
             return p->location;
+        
         p->location = qglGetUniformLocation(shader->program, p->name.c_str());
+        p->isSet = true;
         return p->location;
     }
+
+#ifdef _VULKAN
+    template<class T>
+    GLint GetLocation_VK(const shaderProgram_t *shader, rvNewShaderStageParm<T> *p, int type) {
+        if(p->location >= 0 || p->isSet)
+            return p->location;
+
+        if (type == LS_UNIFORM)
+            p->location = R_VK_GetGlobalUBOOffset(p->name.c_str(), -1);
+        else if (shader->vk_shader->samplers)
+        {
+            unsigned int checksum = MD5_BlockChecksum(p->name.c_str(), p->name.Length());
+            for (int i = 0; i < shader->vk_shader->samplers->num; i++)
+            {
+                if (shader->vk_shader->samplers->samplers[i].name == checksum)
+                {
+                    p->location = i;
+                    break;
+                }
+            }
+        }
+        //Sys_Printf("GetLocation_VK: name=%s, location=%d, checksum=%u\n", p->name.c_str(), p->location, MD5_BlockChecksum(p->name.c_str(), p->name.Length()));
+        p->isSet = true;
+        return p->location;
+    }
+#endif
 };
 
 #endif //RV_NEWSHADERSTAGE_H

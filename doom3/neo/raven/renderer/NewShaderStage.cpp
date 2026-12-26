@@ -18,6 +18,7 @@ void rvNewShaderStageParm__Init(rvNewShaderStage::rvNewShaderStageParm<T> *p) {
     p->index = -1;
     p->location = -1;
     p->numValue = 0;
+    p->isSet = false;
 }
 
 extern void RB_GLSL_ConvertGL2ESVertexShader(idStr &ret, const char *text, int version);
@@ -274,7 +275,12 @@ void rvNewShaderStage::BindUniform(const shaderProgram_t *shader, const float *r
             }
         }
 
+#ifdef _VULKAN
+        GLint location = USING_VULKAN ? GetLocation_VK(shader, p, LS_UNIFORM) : GetLocation(shader, p);
+#else
         GLint location = GetLocation(shader, p);
+#endif
+        if (location >= 0)
         switch(p->numValue)
         {
             case 1:
@@ -299,6 +305,18 @@ void rvNewShaderStage::BindUniform(const shaderProgram_t *shader, const float *r
     for ( int i = 0; i < numShaderTextures; i++ ) {
         if ( shaderTextures[i].value ) {
             rvNewShaderStageParm<idImage *> *p = shaderTextures + i;
+#ifdef _VULKAN
+            if (USING_VULKAN)
+            {
+                GLint location = GetLocation_VK(shader, p, LS_SAMPLER);
+                if (location >= 0)
+                {
+                    GL_SelectTexture( location );
+                    p->value->Bind();
+                }
+                continue;
+            }
+#endif
             GLint location = GetLocation(shader, p);
             GL_SelectTexture( i );
             p->value->Bind();
@@ -367,6 +385,37 @@ bool rvNewShaderStage::LoadGLSLProgram(const char *name)
         return true;
     }
 
+#ifdef _VULKAN
+	if(USING_VULKAN)
+	{
+#define GLSL_SHADER_SOURCE(name, type, vs, fs) GLSLShaderProp(name, type, NULL, VK_##vs, VK_##fs, "" )
+#include "renderer/glsl/glsl_shader.h"
+		const GLSLShaderProp props[] = {
+			GLSL_SHADER_SOURCE("glsl/displacement", -1, DISPLACEMENT_VERT, DISPLACEMENT_FRAG),
+			GLSL_SHADER_SOURCE("glsl/displacementcube", -1, DISPLACEMENTCUBE_VERT, DISPLACEMENTCUBE_FRAG),
+			GLSL_SHADER_SOURCE("glsl/multiplyblend", -1, MULTIPLYBLEND_VERT, MULTIPLYBLEND_FRAG),
+			GLSL_SHADER_SOURCE("glsl/sniperstretch2", -1, SNIPERSTRETCH2_VERT, SNIPERSTRETCH2_FRAG),
+		};
+
+		for(int i = 0; i < sizeof(props) / sizeof(props[0]); i++)
+		{
+			if(idStr::Icmp(props[i].name, name) == 0)
+			{
+				handle = shaderManager->Load(props[i]);
+				if(SHADER_HANDLE_IS_INVALID(handle))
+				{
+					common->Warning("Load GLSL shader program fail: %s.", name);
+					return false;
+				}
+
+				shaderProgram = handle;
+				return true;
+			}
+		}
+
+		return false;
+	}
+#endif
     idStr vertexSourceOrig;
     if(!LoadSource(name, "glslvp", vertexSourceOrig))
     {
