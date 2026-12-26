@@ -4017,7 +4017,7 @@ void VK_CreateDebugUtilsMessenger(int messageSeverity, int messageType, void *ca
 	createInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
 	createInfo.messageSeverity = messageSeverity > 0 ? (VkDebugUtilsMessageSeverityFlagsEXT)messageSeverity : VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
 	createInfo.messageType = messageType > 0 ? (VkDebugUtilsMessageTypeFlagsEXT)messageType : VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
-	createInfo.pfnUserCallback = callback ? (PFN_vkDebugUtilsMessengerCallbackEXT)callback : &VK_DebugUtilsMessengerCallback;
+	createInfo.pfnUserCallback = callback ? (PFN_vkDebugUtilsMessengerCallbackEXT)callback : (PFN_vkDebugUtilsMessengerCallbackEXT)&VK_DebugUtilsMessengerCallback;
 	createInfo.pUserData = data;
 
 	VkResult result = vkCreateDebugUtilsMessengerEXT(vk_context.instance.instance, &createInfo, VKCONTEXT_ALLOCATOR, &vk_context.debugMessenger);

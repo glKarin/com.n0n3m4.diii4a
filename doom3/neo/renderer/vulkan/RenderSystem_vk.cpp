@@ -8,7 +8,7 @@ idCVar r_vkUsePipelineCache("r_vkUsePipelineCache", "0", CVAR_BOOL | CVAR_RENDER
 idCVar r_vkSetDebugInfo("r_vkSetDebugInfo", "0", CVAR_INTEGER | CVAR_RENDERER, "[Vulkan]: setup object debug info", 0, 2, idCmdSystem::ArgCompletion_Integer<0, 2>);
 idCVar r_vkEnableValidationLayer("r_vkEnableValidationLayer", "0", CVAR_BOOL | CVAR_RENDERER | CVAR_INIT, "[Vulkan]: enable validation layer");
 idCVar r_vkUseGlobalUniform("r_vkUseGlobalUniform", "0", CVAR_BOOL | CVAR_RENDERER | CVAR_ARCHIVE, "[Vulkan]: using global uniform");
-idCVar r_vkShrinkStagingBuffer("r_vkShrinkStagingBuffer", "0", CVAR_INTEGER | CVAR_RENDERER | CVAR_ARCHIVE, "[Vulkan]: shrink staging buffer");
+idCVar r_vkShrinkStagingBuffer("r_vkShrinkStagingBuffer", "1", CVAR_INTEGER | CVAR_RENDERER | CVAR_ARCHIVE, "[Vulkan]: shrink staging buffer");
 idCVar r_vkPhysicalDevice("r_vkPhysicalDevice", "-1", CVAR_INTEGER | CVAR_RENDERER | CVAR_ARCHIVE, "[Vulkan]: force select physical device");
 idCVar r_vkUseDynamicRendering("r_vkUseDynamicRendering", "0", CVAR_BOOL | CVAR_RENDERER | CVAR_ARCHIVE, "[Vulkan]: using dynamic rendering");
 idCVar r_vkOptimizeSPIRV("r_vkOptimizeSPIRV", "1", CVAR_INTEGER | CVAR_RENDERER | CVAR_ARCHIVE, "[Vulkan]: enable SPIRV optimizer");
