@@ -31,19 +31,10 @@ idTarget_ObjectiveBeacon::idTarget_ObjectiveBeacon( void ) {
 }
 
 #define OBJECTIVE_BEACON_TEXT GetName() // "Objective Beacon"
+#define OBJECTIVE_BEACON_MIN_DISTANCE 2 // meter
 
-void idTarget_ObjectiveBeacon::ShowText(void) const
+void idTarget_ObjectiveBeacon::ShowText(int distance, float scale) const
 {
-	float scale = 0.25f;
-	int distance = -1;
-	idPlayer *player = gameLocal.GetLocalPlayer();
-	if (player)
-	{
-		float dist = GetPhysics()->GetOrigin().Dist(player->GetPhysics()->GetOrigin());
-		scale = Max(0.25f, dist / 1000.0f);
-		distance = idMath::FtoiFast(dist * 0.0254f/* DOOM_TO_METERS, but not defined in q4sdk */);
-	}
-
 	const char *loc = OBJECTIVE_BEACON_TEXT;
 	idLocationEntity *ent = gameLocal.LocationForPoint(GetPhysics()->GetOrigin());
 	if (ent)
@@ -53,8 +44,33 @@ void idTarget_ObjectiveBeacon::ShowText(void) const
 			loc = text;
 	}
 
-	const char *text = va("%s\n%dm", loc, distance);
+	const char *text;
+	if(distance < 0)
+		text = va("%s", loc);
+	else
+		text = va("%s\n%dm", loc, distance);
+
+	idPlayer *player = gameLocal.GetLocalPlayer();
 	gameRenderWorld->DrawText( text, GetPhysics()->GetOrigin(), scale, colorWhite, player ? player->viewAngles.ToMat3() : GetPhysics()->GetAxis().Transpose(), 1 );
+}
+
+void idTarget_ObjectiveBeacon::Check(void)
+{
+	float scale = 0.25f;
+	int distance = -1;
+	idPlayer *player = gameLocal.GetLocalPlayer();
+
+	if (player)
+	{
+		float dist = GetPhysics()->GetOrigin().Dist(player->GetPhysics()->GetOrigin());
+		scale = Max(0.25f, dist / 1000.0f);
+		distance = idMath::FtoiFast(dist * 0.0254f/* DOOM_TO_METERS, but not defined in q4sdk */);
+	}
+
+	if(distance > OBJECTIVE_BEACON_MIN_DISTANCE || distance < 0)
+		ShowText(distance, scale);
+	else
+		PostEventMS(&EV_Remove, 0);
 }
 
 /*
@@ -64,7 +80,7 @@ idTarget_ObjectiveBeacon::Think
 */
 void idTarget_ObjectiveBeacon::Think( void ) {
 	if ( thinkFlags & TH_THINK ) {
-		ShowText();
+		Check();
 	} else {
 		BecomeInactive( TH_ALL );
 	}
@@ -77,7 +93,7 @@ idTarget_ObjectiveBeacon::Think
 */
 void idTarget_ObjectiveBeacon::ClientPredictionThink( void ) {
 	if ( thinkFlags & TH_THINK ) {
-		ShowText();
+		Check();
 	} else {
 		BecomeInactive( TH_ALL );
 	}

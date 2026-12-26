@@ -23,7 +23,8 @@ public:
 
 private:
 	void								Event_Activate( idEntity *activator );
-	void								ShowText(void) const;
+	void								ShowText(int distance, float scale) const;
+	void								Check(void);
 
 	// an idEntity pointer, type-checked on read, because it outlives the map
 	static idEntityPtr<idEntity>		current;
