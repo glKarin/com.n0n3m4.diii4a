@@ -57,14 +57,31 @@ extern int GLES3_VERSION;
 #define USING_GLES32 (GLES3_VERSION > 1)
 #endif
 
+#ifdef _VULKAN
+#ifdef GL_ES_VERSION_3_0
+#define USING_MODERN_API (USING_VULKAN || USING_GLES3)
+#else
+#define USING_MODERN_API (USING_VULKAN)
+#endif
+#elif defined(GL_ES_VERSION_3_0)
+#define USING_MODERN_API (USING_GLES3)
+#else
+#define USING_MODERN_API false
+#endif
+
 #define COLOR_MODULATE_IS_NORMALIZED 1
 
 extern const float zero[];
 extern const float one[];
 extern const float negOne[];
 #ifdef COLOR_MODULATE_IS_NORMALIZED
+#ifdef _VULKAN
+extern float oneModulate[];
+extern float negOneModulate[];
+#else
 extern const float oneModulate[];
 extern const float negOneModulate[];
+#endif
 #else
 #define oneModulate one
 #define negOneModulate negOne
@@ -1746,6 +1763,12 @@ typedef enum {
 	// D3XP
     SHADER_ENVIROSUIT,
 #endif
+#ifdef _RAVEN
+	SHADER_DISPLACEMENT,
+	SHADER_DISPLACEMENTCUBE,
+	SHADER_MULTIPLYBLEND,
+	SHADER_SNIPERSTRETCH2,
+#endif
 #ifdef _HUMANHEAD
 	SHADER_SCREENEFFECT, // spiritview
 	SHADER_RADIALBLUR, // deathview
@@ -1972,6 +1995,9 @@ typedef struct shaderProgram_s {
 
 	char 		name[HARM_SHADER_NAME_LENGTH];
     int         type; // glsl_program_t
+#ifdef _VULKAN
+	struct VKShaderProgram_t *vk_shader;
+#endif
 } shaderProgram_t;
 #define SHADER_PARM_ADDR(prop) offsetof(shaderProgram_t, prop)
 #define SHADER_PARM_LOCATION(location) (*(GLint *)((char *)backEnd.glState.currentProgram + location))
@@ -1981,6 +2007,10 @@ typedef struct shaderProgram_s {
 void R_InitShaderProgram(shaderProgram_t *program);
 
 #include "glsl/ShaderManager.h"
+
+#ifdef _VULKAN
+#include "vulkan/vk_local.h"
+#endif
 
 /* This file was automatically generated.  Do not edit! */
 void R_ReloadGLSLPrograms_f(const idCmdArgs &args);

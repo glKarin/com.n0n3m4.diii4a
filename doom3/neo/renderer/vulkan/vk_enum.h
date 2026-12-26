@@ -1,0 +1,24 @@
+﻿#ifndef _VULKAN_ENUM_H
+#define _VULKAN_ENUM_H
+
+#define VKENUM_TO_NAME_FUNC_PROTO(enumType) const char * VK_EnumToName_##enumType(enumType value)
+#define VKENUMBIT_TO_NAME_FUNC_PROTO(enumType, flagsType) const char * VK_BitToName_##enumType(flagsType value)
+
+VKENUM_TO_NAME_FUNC_PROTO(VkPhysicalDeviceType);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkQueueFlagBits, VkQueueFlags);
+VKENUM_TO_NAME_FUNC_PROTO(VkObjectType);
+VKENUM_TO_NAME_FUNC_PROTO(VkFormat);
+VKENUM_TO_NAME_FUNC_PROTO(VkColorSpaceKHR);
+VKENUM_TO_NAME_FUNC_PROTO(VkSamplerAddressMode);
+VKENUM_TO_NAME_FUNC_PROTO(VkFilter);
+VKENUM_TO_NAME_FUNC_PROTO(VkPresentModeKHR);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkCompositeAlphaFlagBitsKHR, VkCompositeAlphaFlagsKHR);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkSurfaceTransformFlagBitsKHR, VkSurfaceTransformFlagsKHR);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkFormatFeatureFlagBits, VkFormatFeatureFlags);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkSampleCountFlagBits, VkSampleCountFlags);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkMemoryPropertyFlagBits, VkMemoryPropertyFlags);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkMemoryHeapFlagBits, VkMemoryHeapFlags);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageSeverityFlagsEXT);
+VKENUMBIT_TO_NAME_FUNC_PROTO(VkDebugUtilsMessageTypeFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT);
+
+#endif //_VULKAN_ENUM_H

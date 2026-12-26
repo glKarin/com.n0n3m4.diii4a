@@ -32,9 +32,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #ifdef GL_ES_VERSION_2_0
 #include "glsl/gles2_compat.h"
-#if !defined(qglPolygonMode)
-#define qglPolygonMode glPolygonMode
-#endif
 #endif
 
 
@@ -497,6 +494,14 @@ static void	RB_SetBuffer(const void *data)
 
 	backEnd.frameCount = cmd->frameCount;
 
+#ifdef _VULKAN
+#if !IDVK_ACQUIRE_SWAPCHAIN_IMAGE_PER_RUN_BACKEND_FRAME
+	if (USING_VULKAN)
+	{
+		R_VK_BeginFrame(true); // acquire new swapchain image
+	}
+#endif
+#endif
 #if !defined(GL_ES_VERSION_2_0)
 	qglDrawBuffer(cmd->buffer);
 #endif
@@ -603,6 +608,15 @@ const void	RB_SwapBuffers(const void *data)
     RB_ImGui_Render();
 #endif
 
+#ifdef _VULKAN
+    if (USING_VULKAN)
+    {
+#if !IDVK_ACQUIRE_SWAPCHAIN_IMAGE_PER_RUN_BACKEND_FRAME
+		R_VK_EndFrame(true); // present current swapchain image
+#endif
+        return;
+    }
+#endif
 	// force a gl sync if requested
 	if (r_finish.GetBool()
 #ifdef _OPENGLES3
@@ -658,6 +672,11 @@ const void	RB_CopyRender(const void *data)
 	RB_LogComment("***************** RB_CopyRender *****************\n");
 
 	if (cmd->image) {
+#ifdef _VULKAN
+		if(USING_VULKAN)
+			cmd->image->CopyFramebuffer_VK(cmd->x, cmd->y, cmd->imageWidth, cmd->imageHeight, false, true);
+		else
+#endif
 		cmd->image->CopyFramebuffer(cmd->x, cmd->y, cmd->imageWidth, cmd->imageHeight, false);
 	}
 }
@@ -681,6 +700,14 @@ void RB_ExecuteBackEndCommands(const emptyCommand_t *cmds)
 	}
 
 	backEndStartTime = Sys_Milliseconds();
+#ifdef _VULKAN
+#if IDVK_ACQUIRE_SWAPCHAIN_IMAGE_PER_RUN_BACKEND_FRAME
+	if (USING_VULKAN)
+	{
+		R_VK_BeginFrame(true);
+	}
+#endif
+#endif
 
 	// needed for editor rendering
 	RB_SetDefaultGLState();
@@ -693,6 +720,14 @@ void RB_ExecuteBackEndCommands(const emptyCommand_t *cmds)
 			case RC_NOP:
 				break;
 			case RC_DRAW_VIEW:
+#ifdef _VULKAN
+#if !IDVK_ACQUIRE_SWAPCHAIN_IMAGE_PER_RUN_BACKEND_FRAME
+				if (USING_VULKAN)
+				{
+					R_VK_BeginFrame(false); // continue to render to current swapchain image
+				}
+#endif
+#endif
 				RB_DrawView(cmds);
 
 				if (((const drawSurfsCommand_t *)cmds)->viewDef->viewEntitys) {
@@ -731,6 +766,16 @@ void RB_ExecuteBackEndCommands(const emptyCommand_t *cmds)
 	// go back to the default texture so the editor doesn't mess up a bound image
 	qglBindTexture(GL_TEXTURE_2D, 0);
 	backEnd.glState.tmu[0].current2DMap = -1;
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+#if !IDVK_ACQUIRE_SWAPCHAIN_IMAGE_PER_RUN_BACKEND_FRAME
+		R_VK_EndFrame(false); // don't present current swapchain image 
+#else
+		R_VK_EndFrame(true);
+#endif
+	}
+#endif
 
 	// stop rendering on this thread
 	backEndFinishTime = Sys_Milliseconds();

@@ -1162,13 +1162,21 @@ CREATE_SHADOW_MAP_IMAGE_RES_INVOKE(varname, 2, name) \
 CREATE_SHADOW_MAP_IMAGE_RES_INVOKE(varname, 3, name) \
 CREATE_SHADOW_MAP_IMAGE_RES_INVOKE(varname, 4, name)
 
+#ifdef _VULKAN
+#define DEPTH_FILTER (USING_VULKAN || USING_GLES3 ? TF_LINEAR : TF_NEAREST)
+#define DEPTH_COMPONENT (USING_VULKAN || USING_GLES3 || glConfig.depth24Available ? 24 : 16)
+#define ARRAY_DEPTH_COMPONENT (USING_VULKAN ? SHADOW_MAPPING_DEPTH_COMPONENT : 24)
+#else
 #ifdef GL_ES_VERSION_3_0
 #define DEPTH_FILTER (USING_GLES3 ? TF_LINEAR : TF_NEAREST)
 #define DEPTH_COMPONENT (USING_GLES3 || glConfig.depth24Available ? 24 : 16)
+#define ARRAY_DEPTH_COMPONENT 24
 #else
 #define DEPTH_FILTER TF_NEAREST
 #define DEPTH_COMPONENT (glConfig.depth24Available ? 24 : 16)
 #endif
+#endif
+
 // RB begin
 CREATE_SHADOW_MAP_IMAGE_DECL(GLES2_2D_RGBA, GenerateShadow2DRGBAImage, (size, size, TF_LINEAR, false, TR_CLAMP_TO_ZERO_ALPHA))
 CREATE_SHADOW_MAP_IMAGE_DECL(GLES2_2D_DEPTH, GenerateShadow2DDepthImage, (size, size, DEPTH_FILTER, false, TR_CLAMP_TO_ZERO_ALPHA, DEPTH_COMPONENT, true))
@@ -1176,7 +1184,7 @@ CREATE_SHADOW_MAP_IMAGE_DECL(GLES2_CUBE_RGBA, GenerateShadowCubeRGBAImage, (size
 CREATE_SHADOW_MAP_IMAGE_DECL(GLES2_CUBE_DEPTH, GenerateShadowCubeDepthImage, (size, DEPTH_FILTER, false, TR_CLAMP_TO_ZERO_ALPHA, DEPTH_COMPONENT, true))
 
 #ifdef GL_ES_VERSION_3_0
-CREATE_SHADOW_MAP_IMAGE_DECL(GLES3_2DARRAY_DEPTH, GenerateShadowArray, (size, size, 6, TF_LINEAR, TR_CLAMP_TO_ZERO_ALPHA, 24, true))
+CREATE_SHADOW_MAP_IMAGE_DECL(GLES3_2DARRAY_DEPTH, GenerateShadowArray, (size, size, 6, TF_LINEAR, TR_CLAMP_TO_ZERO_ALPHA, ARRAY_DEPTH_COMPONENT, true))
 #endif
 
 //#include "image/Image_blueNoiseVC_1M.h" // 256^2 R8 data
@@ -1206,6 +1214,47 @@ static void R_CreateBlueNoise256Image( idImage* image )
 	image->GenerateImage( ( byte* )data, BLUENOISE_TEX_WIDTH, BLUENOISE_TEX_HEIGHT, TF_NEAREST, false, TR_REPEAT, TD_HIGH_QUALITY );
 }
 // RB end
+#endif
+
+#ifdef _VULKAN
+static void R_DefaultCubeMapImage(idImage *image)
+{
+#define DEFAULT_CUBE_SIZE 2
+	int		x, y;
+	byte	data[DEFAULT_CUBE_SIZE][DEFAULT_CUBE_SIZE][4];
+	int		i;
+
+	if (com_developer.GetBool()) {
+		// grey center
+		for (y = 0 ; y < DEFAULT_CUBE_SIZE ; y++) {
+			for (x = 0 ; x < DEFAULT_CUBE_SIZE ; x++) {
+				data[y][x][0] = 32;
+				data[y][x][1] = 32;
+				data[y][x][2] = 32;
+				data[y][x][3] = 255;
+			}
+		}
+	} else {
+		for (y = 0 ; y < DEFAULT_CUBE_SIZE ; y++) {
+			for (x = 0 ; x < DEFAULT_CUBE_SIZE ; x++) {
+				data[y][x][0] = 0;
+				data[y][x][1] = 0;
+				data[y][x][2] = 0;
+				data[y][x][3] = 0;
+			}
+		}
+	}
+
+	const byte	*pics[6];
+
+	for (i = 0 ; i < 6 ; i++) {
+		pics[i] = data[0][0];
+	}
+
+	// this must be a cube map for fragment programs to simply substitute for the normalization cube map
+	image->GenerateCubeImage(pics, DEFAULT_CUBE_SIZE, TF_DEFAULT, true, TD_HIGH_QUALITY);
+#undef DEFAULT_CUBE_SIZE
+}
 #endif
 
 //=====================================================================
@@ -1305,6 +1354,12 @@ void idImageManager::ChangeTextureFilter(void)
 
 		glt->Bind();
 
+#ifdef _VULKAN
+		if (USING_VULKAN)
+			glt->UpdateImageFilter_VK();
+		else
+		{
+#endif
 		if (glt->filter == TF_DEFAULT) {
 			qglTexParameterf(texEnum, GL_TEXTURE_MIN_FILTER, globalImages->textureMinFilter);
 			qglTexParameterf(texEnum, GL_TEXTURE_MAG_FILTER, globalImages->textureMaxFilter);
@@ -1319,6 +1374,9 @@ void idImageManager::ChangeTextureFilter(void)
 #if !defined(GL_ES_VERSION_2_0)
 		if (glConfig.textureLODBiasAvailable) {
 			qglTexParameterf(texEnum, GL_TEXTURE_LOD_BIAS_EXT, globalImages->textureLODBias);
+		}
+#endif
+#ifdef _VULKAN
 		}
 #endif
 	}
@@ -2510,8 +2568,12 @@ void idImageManager::Init()
 	CREATE_SHADOW_MAP_IMAGE_INVOKE(shadowImage_2DDepth, GLES2_2D_DEPTH)
 	CREATE_SHADOW_MAP_IMAGE_INVOKE(shadowImage_CubeRGBA, GLES2_CUBE_RGBA)
 	CREATE_SHADOW_MAP_IMAGE_INVOKE(shadowImage_CubeDepth, GLES2_CUBE_DEPTH)
-#ifdef GL_ES_VERSION_3_0
-	if(USING_GLES3)
+#if defined(GL_ES_VERSION_3_0) || defined(_VULKAN)
+	if(USING_GLES3
+#ifdef _VULKAN
+		|| USING_VULKAN
+#endif
+		)
 	{
 		CREATE_SHADOW_MAP_IMAGE_INVOKE(shadowImage, GLES3_2DARRAY_DEPTH)
 	}
@@ -2521,6 +2583,11 @@ void idImageManager::Init()
 #endif
 #ifdef _POSTPROCESS
     frameImage = ImageFromFunction("_frameRender", R_RGBA8Image);
+#endif
+
+#ifdef _VULKAN
+	if (USING_VULKAN)
+		defaultCubeMapImage = ImageFromFunction("_defaultCubeMap", R_DefaultCubeMapImage);
 #endif
 }
 

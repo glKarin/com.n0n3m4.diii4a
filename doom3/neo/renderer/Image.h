@@ -96,6 +96,15 @@ const unsigned int DDSF_COMPLEX         = 0x00000008l;
 const unsigned int DDSF_TEXTURE         = 0x00001000l;
 const unsigned int DDSF_MIPMAP          = 0x00400000l;
 
+// dwCaps2 flags
+const unsigned int DDSF_CUBEMAP         = 0x00000200l;
+const unsigned int DDSF_CUBEMAP_POSITIVEX = 0x00000400l;
+const unsigned int DDSF_CUBEMAP_NEGATIVEX = 0x00000800l;
+const unsigned int DDSF_CUBEMAP_POSITIVEY = 0x00001000l;
+const unsigned int DDSF_CUBEMAP_NEGATIVEY = 0x00002000l;
+const unsigned int DDSF_CUBEMAP_POSITIVEZ = 0x00004000l;
+const unsigned int DDSF_CUBEMAP_NEGATIVEZ = 0x00008000l;
+
 #define DDS_MAKEFOURCC(a, b, c, d) ((a) | ((b) << 8) | ((c) << 16) | ((d) << 24))
 
 typedef struct {
@@ -124,6 +133,133 @@ typedef struct {
 	unsigned int dwReserved2[3];
 } ddsFileHeader_t;
 
+typedef struct {
+	unsigned int magic;
+	ddsFileHeader_t header;
+	char data[4];
+} ddsFile_t;
+
+typedef struct imageMipmapLevel_s
+{
+	int width;
+	int height;
+	int offset;
+	int length;
+} imageMipmapLevel_t;
+
+typedef struct imageMipmap_s
+{
+	idList<imageMipmapLevel_t> mipmaps;
+	idList<byte> data;
+
+	void AppendLevel(int w, int h, const void *imgData) {
+		imageMipmapLevel_t &lod = mipmaps.Alloc();
+		lod.width = w;
+		lod.height = h;
+		lod.offset = data.Num();
+		lod.length = w * h * 4;
+
+		data.AppendPODData(imgData, w * h * 4);
+	}
+
+	void AppendCubeLevel(int w, int h, const void *imgData[6]) {
+		imageMipmapLevel_t &lod = mipmaps.Alloc();
+		lod.width = w;
+		lod.height = h;
+		lod.offset = data.Num();
+		int byteSize = w * h * 4;
+		lod.length = byteSize * 6;
+
+		for (int i = 0 ; i < 6 ; i++) {
+			data.AppendPODData(imgData[i], byteSize);
+		}
+	}
+
+	void AppendCompressedLevel(int w, int h, const void *imgData, int dataSize) {
+		imageMipmapLevel_t &lod = mipmaps.Alloc();
+		lod.width = w;
+		lod.height = h;
+		lod.offset = data.Num();
+		lod.length = dataSize;
+
+		data.AppendPODData(imgData, dataSize);
+	}
+
+	void AppendEmptyLevel(int w, int h) {
+		imageMipmapLevel_t &lod = mipmaps.Alloc();
+		lod.width = w;
+		lod.height = h;
+		lod.offset = data.Num();
+		lod.length = 0;
+	}
+
+	void AppendCompressedCubeLevelData(const void *imgData, int dataSize) {
+		assert(mipmaps.Num() > 0);
+
+		imageMipmapLevel_t &lod = mipmaps[mipmaps.Num() - 1];
+		lod.length += dataSize;
+		data.AppendPODData(imgData, dataSize);
+	}
+
+	void Clear() {
+		mipmaps.Clear();
+		data.Clear();
+	}
+
+	int DataSize() const {
+		return data.Num();
+	}
+	const byte * DataPtr() const {
+		return data.Ptr();
+	}
+
+	int NumLevels() const {
+		return mipmaps.Num();
+	}
+	const imageMipmapLevel_t * LodPtr() const {
+		return mipmaps.Ptr();
+	}
+
+	const imageMipmapLevel_t & GetMipmap(int level) const {
+		return mipmaps[level];
+	}
+
+	const byte * GetData(int level) const {
+		return &data[mipmaps[level].offset];
+	}
+
+	int RemainDataSize(int level) const {
+		int size = 0;
+		for (int i = level; i < mipmaps.Num(); i++)
+		{
+			size += mipmaps[i].length;
+		}
+		return size;
+	}
+
+	int Width(int level) const {
+		return level < mipmaps.Num() ? mipmaps[level].width : -1;
+	}
+	int Height(int level) const {
+		return level < mipmaps.Num() ? mipmaps[level].height : -1;
+	}
+
+	int SkipMipmaps(int uploadWidth, int uploadHeight) const {
+		if (mipmaps.Num() == 0)
+			return -1;
+
+		int skipMip = 0;
+		for(int i = 0; i < mipmaps.Num(); i++)
+		{
+			const imageMipmapLevel_t &mipmap = mipmaps[i];
+			if (mipmap.width > uploadWidth || mipmap.height > uploadHeight)
+				skipMip++;
+			else
+				break;
+		}
+		return skipMip;
+	}
+} imageMipmap_t;
 
 // increasing numeric values imply more information is stored
 typedef enum {
@@ -270,7 +406,7 @@ class idImage
 		                              textureRepeat_t repeat, textureDepth_t depth);
 #endif
 
-		int		GenerateImageETC(int width, int height,
+		bool		GenerateImageETC(const byte *pic, int width, int height,
 		                              textureFilter_t filter, bool allowDownSize,
 		                              textureRepeat_t repeat, textureDepth_t depth);
 
@@ -278,7 +414,7 @@ class idImage
         void		GenerateShadowCubeRGBAImage(int size, textureFilter_t filter, bool allowDownSize, textureRepeat_t repeatParm);
 	    void		GenerateShadow2DDepthImage(int width, int height, textureFilter_t filter, bool allowDownSize, textureRepeat_t repeatParm, int component = 24, bool compare = false);
 	    void		GenerateShadowCubeDepthImage(int size, textureFilter_t filter, bool allowDownSize, textureRepeat_t repeatParm, int component = 24, bool compare = false);
-#ifdef GL_ES_VERSION_3_0
+#if defined(GL_ES_VERSION_3_0) || defined(_VULKAN)
 	    void		GenerateShadowArray( int width, int height, int numSides, textureFilter_t filter, textureRepeat_t repeat, int component = 24, bool compare = true );
 #endif
 	    void		GenerateDepthStencilImage( int width, int height, bool allowDownSize, textureFilter_t filter, textureRepeat_t repeat, int component = 24, int stencilComponent = 8, bool compare = false);
@@ -288,6 +424,9 @@ class idImage
 		                                textureRepeat_t repeat, textureDepth_t minDepth);
 #endif
 		void		GenerateCubeImage(const byte *pic[6], int size,
+		                                  textureFilter_t filter, bool allowDownSize,
+		                                  textureDepth_t depth);
+		bool		GenerateCubeImageETC(const byte *pic[6], int size,
 		                                  textureFilter_t filter, bool allowDownSize,
 		                                  textureDepth_t depth);
 
@@ -338,6 +477,37 @@ class idImage
 		                                     textureDepth_t minimumDepth) const;
 		void		ImageProgramStringToCompressedFileName(const char *imageProg, char *fileName) const;
 		int			NumLevelsForImageSize(int width, int height) const;
+
+#ifdef _VULKAN
+		void		GenerateImage_VK(const byte *pic, int width, int height,
+									  textureFilter_t filter, bool allowDownSize,
+									  textureRepeat_t repeat, textureDepth_t depth);
+		bool		GenerateImageETC_VK(const byte *pic, int width, int height,
+		                              textureFilter_t filter, bool allowDownSize,
+		                              textureRepeat_t repeat, textureDepth_t depth);
+		void		GenerateCubeImage_VK(const byte *pic[6], int size,
+		                                  textureFilter_t filter, bool allowDownSize,
+		                                  textureDepth_t depth);
+		bool		GenerateCubeImageETC_VK(const byte *pic[6], int size,
+		                                  textureFilter_t filter, bool allowDownSize,
+		                                  textureDepth_t depth);
+	    void		GenerateDepthStencilImage_VK( int width, int height, bool allowDownSize, textureFilter_t filter, textureRepeat_t repeat, int component = 24, int stencilComponent = 8, bool compare = false);
+	    void		GenerateShadowArray_VK( int width, int height, int numSides, textureFilter_t filter, textureRepeat_t repeat, int component = 24, bool compare = true );
+		void		UploadScratch_VK(const byte *pic, int width, int height);
+		void		CopyFramebuffer_VK(int x, int y, int width, int height, bool useOversizedBuffer, bool flipY = false);
+		void		CopyDepthbuffer_VK(int x, int y, int width, int height);
+		void		CopyStencilbuffer_VK(int x, int y, int width, int height);
+		void		RecreateImage_VK();
+		void		SetDebugInfo_VK(bool purge);
+		void		SetImageFilterAndRepeat_VK() const;
+		void		UpdateImageFilter_VK();
+		void		UploadPrecompressedImage_VK(byte *data, int len);
+#ifdef _MULTITHREAD
+		void		PurgeImage_VK(bool pending = false);
+#else
+		void		PurgeImage_VK();
+#endif
+#endif
 
 		// data commonly accessed is grouped here
 		static const int TEXTURE_NOT_LOADED = -1;
@@ -402,6 +572,10 @@ class idImage
 
 		bool				purgePending;
 #endif
+
+#ifdef _VULKAN
+		struct VKImage_s	*vk_image;
+#endif
 };
 
 ID_INLINE idImage::idImage()
@@ -444,6 +618,9 @@ ID_INLINE idImage::idImage()
 #ifdef _SPLASHDAMAGE
 	sourceWidth = sourceHeight = 0;
 	generatorFunctor = NULL;
+#endif
+#ifdef _VULKAN
+	vk_image = NULL;
 #endif
 }
 
@@ -595,6 +772,9 @@ class idImageManager
 		idImage 			*specularTableImage;			// 1D intensity texture with our specular function
 		idImage 			*specular2DTableImage;		// 2D intensity texture with our specular function with variable specularity
 		idImage 			*borderClampImage;			// white inside, black outside
+#ifdef _VULKAN
+		idImage 			*defaultCubeMapImage;
+#endif
 
 		//--------------------------------------------------------
 

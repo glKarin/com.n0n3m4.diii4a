@@ -65,6 +65,15 @@ idFramebuffer::idFramebuffer( const char* name, int w, int h )
 	width = w;
 	height = h;
 
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		memset( vk_colorBuffers, 0, sizeof( vk_colorBuffers ) );
+		vk_depthBuffer = NULL;
+		Reset_VK();
+	}
+	else
+#endif
 	qglGenFramebuffers( 1, &frameBuffer );
 
     printf("idFramebuffer create: %s -> %d\n", fboName.c_str(), frameBuffer);
@@ -81,6 +90,9 @@ void idFramebuffer::Bind()
 	
 	if( backEnd.glState.currentFramebuffer != this )
 	{
+#ifdef _VULKAN
+		if (!USING_VULKAN)
+#endif
 		qglBindFramebuffer( GL_FRAMEBUFFER, frameBuffer );
 		backEnd.glState.currentFramebuffer = this;
 	}
@@ -97,6 +109,9 @@ void idFramebuffer::Unbind()
 	
 	if( backEnd.glState.currentFramebuffer == this )
 	{
+#ifdef _VULKAN
+		if (!USING_VULKAN)
+#endif
 		qglBindFramebuffer( GL_FRAMEBUFFER, 0 );
 		backEnd.glState.currentFramebuffer = NULL;
 	}
@@ -111,6 +126,9 @@ void idFramebuffer::BindDirectly()
 	}
 #endif
 
+#ifdef _VULKAN
+	if (!USING_VULKAN)
+#endif
 	qglBindFramebuffer( GL_FRAMEBUFFER, frameBuffer );
 	backEnd.glState.currentFramebuffer = this;
 }
@@ -124,6 +142,9 @@ void idFramebuffer::UnbindDirectly()
 	}
 #endif
 
+#ifdef _VULKAN
+	if (!USING_VULKAN)
+#endif
 	qglBindFramebuffer( GL_FRAMEBUFFER, 0 );
 	backEnd.glState.currentFramebuffer = NULL;
 }
@@ -137,6 +158,13 @@ void idFramebuffer::AddColorBuffer( int format, int index )
 	}
 	
 	colorFormat = format;
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		AddColorBuffer_VK(format, index);
+		return;
+	}
+#endif
 	
 	bool notCreatedYet = colorBuffers[index] == 0;
 	if( notCreatedYet )
@@ -158,6 +186,10 @@ void idFramebuffer::AddColorBuffer( int format, int index )
 void idFramebuffer::AddDepthBuffer( int format )
 {
 	depthFormat = format;
+#ifdef _VULKAN
+	if (USING_VULKAN)
+		return;
+#endif
 	
 	bool notCreatedYet = depthBuffer == 0;
 	if( notCreatedYet )
@@ -179,6 +211,13 @@ void idFramebuffer::AddDepthBuffer( int format )
 void idFramebuffer::AddDepthStencilBuffer( int format )
 {
 	depthFormat = format;
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		AddDepthStencilBuffer_VK(format);
+		return;
+	}
+#endif
 	
 	bool notCreatedYet = depthBuffer == 0;
 	if( notCreatedYet )
@@ -200,6 +239,10 @@ void idFramebuffer::AddDepthStencilBuffer( int format )
 void idFramebuffer::AddStencilBuffer( int format )
 {
 	stencilFormat = format;
+#ifdef _VULKAN
+	if (USING_VULKAN)
+		return;
+#endif
 	
 	bool notCreatedYet = stencilBuffer == 0;
 	if( notCreatedYet )
@@ -220,21 +263,33 @@ void idFramebuffer::AddStencilBuffer( int format )
 
 void idFramebuffer::AttachColorBuffer( void )
 {
+#ifdef _VULKAN
+	if (!USING_VULKAN)
+#endif
 	qglFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, colorBuffers[0] );
 }
 
 void idFramebuffer::AttachDepthBuffer( void )
 {
+#ifdef _VULKAN
+	if (!USING_VULKAN)
+#endif
 	qglFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthBuffer );
 }
 
 void idFramebuffer::AttachDepthStencilBuffer( void )
 {
+#ifdef _VULKAN
+	if (!USING_VULKAN)
+#endif
 	qglFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depthBuffer );
 }
 
 void idFramebuffer::AttachStencilBuffer( void )
 {
+#ifdef _VULKAN
+	if (!USING_VULKAN)
+#endif
 	qglFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, stencilBuffer );
 }
 
@@ -262,11 +317,23 @@ void idFramebuffer::AttachImageDepth( const idImage* image )
 
 void idFramebuffer::AttachImageDepthStencil( const idImage* image )
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+		AttachImageDepthStencil_VK(image);
+	else
+#endif
 	qglFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, image->texnum, 0 );
 }
 
 void idFramebuffer::AttachImageDepthLayer( const idImage* image, int layer )
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		AttachImageDepthLayer_VK(image, layer);
+		return;
+	}
+#endif
 #ifdef GL_ES_VERSION_3_0
 	if(USING_GLES3)
 	{
@@ -306,6 +373,10 @@ void idFramebuffer::AttachImage2DSide( const idImage* image, int side )
 
 void idFramebuffer::Check()
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+		return;
+#endif
 	int prev;
 	qglGetIntegerv( GL_FRAMEBUFFER_BINDING, &prev );
 	
@@ -362,6 +433,14 @@ void idFramebuffer::Check()
 
 void idFramebuffer::Purge()
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		Reset_VK();
+	}
+	else
+	{
+#endif
     if(frameBuffer > 0 && qglIsFramebuffer(frameBuffer))
     {
         qglBindFramebuffer(GL_FRAMEBUFFER, frameBuffer);
@@ -414,6 +493,9 @@ void idFramebuffer::Purge()
 
         qglBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
+#ifdef _VULKAN
+	}
+#endif
 
     printf("idFramebuffer purge: %s -> %d\n", fboName.c_str(), frameBuffer);
 
@@ -431,6 +513,10 @@ void idFramebuffer::Purge()
 
 void idFramebuffer::PrintFramebuffer(void)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+		return;
+#endif
 	printf("Get framebuffer: %s\n", fboName.c_str());
 	GLint value[4] = {0};
 	for(int i = 0; i < 6; i++)
@@ -486,6 +572,10 @@ void Framebuffer::Init()
 
 		framebuffers.Append( globalFramebuffers.shadowFBO[i] );
 
+#ifdef _VULKAN
+		if (!USING_VULKAN)
+		{
+#endif
 		globalFramebuffers.shadowFBO[i]->Bind();
 #ifdef GL_ES_VERSION_3_0
 		if(USING_GLES3)
@@ -502,6 +592,9 @@ void Framebuffer::Init()
 			globalFramebuffers.shadowFBO[i]->AddColorBuffer(GL_RGBA8, 0); // GL_RGBA4 TODO: check OpenGLES2.0 support GL_RGBA8
 			globalFramebuffers.shadowFBO[i]->AddDepthBuffer(glConfig.depth24Available ? GL_DEPTH_COMPONENT24 : GL_DEPTH_COMPONENT16);
 		}
+#ifdef _VULKAN
+		}
+#endif
 		common->Printf( "--- Framebuffer::Bind( name = '%s', handle = %d, size = %d x %d ) ---\n", globalFramebuffers.shadowFBO[i]->fboName.c_str(), globalFramebuffers.shadowFBO[i]->frameBuffer, globalFramebuffers.shadowFBO[i]->width, globalFramebuffers.shadowFBO[i]->height );
 	}
 //	globalFramebuffers.shadowFBO->AddColorBuffer( GL_RGBA8, 0 );
@@ -569,6 +662,15 @@ void Framebuffer::Shutdown()
 
 void Framebuffer::BindNull()
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		if (vk_context.inRenderFrame && vk_context.inCommandRecording)
+			R_VK_BeginMainRenderPass();
+		backEnd.glState.currentFramebuffer = NULL;
+	}
+	else
+#endif
 	{
 		qglBindFramebuffer( GL_FRAMEBUFFER, 0 );
 		qglBindRenderbuffer( GL_RENDERBUFFER, 0 );
@@ -578,6 +680,15 @@ void Framebuffer::BindNull()
 
 void Framebuffer::Default()
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		if (vk_context.inRenderFrame && vk_context.inCommandRecording)
+			R_VK_BeginMainRenderPass();
+		backEnd.glState.currentFramebuffer = NULL;
+		return;
+	}
+#endif
 	qglBindFramebuffer( GL_FRAMEBUFFER, 0 );
 	backEnd.glState.currentFramebuffer = NULL;
 }

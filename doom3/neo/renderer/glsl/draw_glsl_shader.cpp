@@ -45,7 +45,7 @@ GLint GL_GetUniformLocation(GLuint program, const char *name)
 #endif
 
 #ifdef GL_ES_VERSION_3_0
-static idCVar harm_r_useGLSLShaderBinaryCache("harm_r_useGLSLShaderBinaryCache", "0", CVAR_INTEGER | CVAR_RENDERER | CVAR_ARCHIVE, "Use/cache GLSL shader compiled binary(OpenGL ES2.0 not support)", 0, 2, idCmdSystem::ArgCompletion_Integer<0, 2>);
+idCVar harm_r_useGLSLShaderBinaryCache("harm_r_useGLSLShaderBinaryCache", "0", CVAR_INTEGER | CVAR_RENDERER | CVAR_ARCHIVE, "Use/cache GLSL shader compiled binary(OpenGL ES2.0 not support)", 0, 2, idCmdSystem::ArgCompletion_Integer<0, 2>);
 #endif
 
 // change CVAR_INIT to CVAR_ARCHIVE
@@ -59,8 +59,15 @@ static idCVar	harm_r_shaderProgramES3Dir("harm_r_shaderProgramES3Dir", _GL3PROGS
 #define _GLPROGSBIN "bin"
 #endif
 
+#ifdef _VULKAN
+#define _VKPROGS "vkprogs"
+static idCVar	harm_r_shaderProgramVKDir("harm_r_shaderProgramVKDir", _VKPROGS, CVAR_RENDERER | CVAR_ARCHIVE, "Setup external Vulkan GLSL shader program directory path(default is empty, means using `" _VKPROGS "`).");
+
+#define _VKPROGSSPIRV "spirv"
+#endif
+
 static bool glslInitialized = false;
-static bool shaderRequired = true;
+bool shaderRequired = true;
 static bool RB_GLSL_SetupLoadError(bool b) {
 	bool last = shaderRequired;
 	shaderRequired = b;
@@ -128,7 +135,7 @@ void RB_GLSL_HandleShaders(void)
 }
 #endif
 
-static void RB_GLSL_PrintShaderSource(const char *filename, const char *source);
+void RB_GLSL_PrintShaderSource(const char *filename, const char *source);
 static int RB_GLSL_LoadShaderProgram(
 		const char *name,
         int type,
@@ -155,6 +162,13 @@ static bool RB_GLSL_LoadShaderProgramFromProp(const GLSLShaderProp *prop)
 	fs = prop->default_fragment_shader_source.c_str();
 	macros = prop->macros.c_str();
 
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		return RB_VK_LoadShaderProgramFromProp(prop);
+	}
+#endif
+
 	if(RB_GLSL_LoadShaderProgram(
 			prop->name.c_str(),
             prop->type,
@@ -176,10 +190,15 @@ static bool RB_GLSL_LoadShaderProgramFromProp(const GLSLShaderProp *prop)
 static void RB_GLSL_GetShaderSources(idList<GLSLShaderProp> &ret)
 {
 #include "glsl_shader.h"
+
+#ifdef _VULKAN
+#define GLSL_SHADER_SOURCE(name, type, program, vs, fs, macros, macros3) GLSLShaderProp(name, type, program, USING_VULKAN ? VK_##vs : (USING_GLES3 ? ES3_##vs : vs), USING_VULKAN ? VK_##fs : (USING_GLES3 ? ES3_##fs : fs), USING_VULKAN ? macros3 : (USING_GLES3 ? macros3 : macros) )
+#else
 #ifdef GL_ES_VERSION_3_0
 #define GLSL_SHADER_SOURCE(name, type, program, vs, fs, macros, macros3) GLSLShaderProp(name, type, program, USING_GLES3 ? ES3_##vs : vs, USING_GLES3 ? ES3_##fs : fs, USING_GLES3 ? macros3 : macros)
 #else
 #define GLSL_SHADER_SOURCE(name, type, program, vs, fs, macros, unused) GLSLShaderProp(name, type, program, vs, fs, macros)
+#endif
 #endif
 
 	ret.Clear();
@@ -203,16 +222,18 @@ static void RB_GLSL_GetShaderSources(idList<GLSLShaderProp> &ret)
 #endif
 	ret.Append(GLSL_SHADER_SOURCE("diffuseCubemap", SHADER_DIFFUSECUBEMAP, &diffuseCubemapShader, DIFFUSE_CUBEMAP_VERT, CUBEMAP_FRAG, "", ""));
 	// ret.Append(GLSL_SHADER_SOURCE("glasswarp", SHADER_GLASSWARP, &glasswarpShader, GLASSWARP_VERT, GLASSWARP_FRAG, "", ""));
+
 #ifdef GL_ES_VERSION_3_0
-    if(USING_GLES3 || glConfig.depthTextureAvailable)
+    if(USING_MODERN_API || glConfig.depthTextureAvailable)
 #else
     if(glConfig.depthTextureAvailable)
 #endif
     ret.Append(GLSL_SHADER_SOURCE("depthToColor", SHADER_DEPTH_TO_COLOR, &depthToColorShader, SIMPLE_VERTEX_TEXCOORD_VERT, DEPTH_TO_COLOR_FRAG, "", ""));
 #ifdef GL_ES_VERSION_3_0
-    if(USING_GLES3)
+    if(USING_MODERN_API)
     ret.Append(GLSL_SHADER_SOURCE("stencilToColor", SHADER_STENCIL_TO_COLOR, &stencilToColorShader, SIMPLE_VERTEX_TEXCOORD_VERT, STENCIL_TO_COLOR_FRAG, "", ""));
 #endif
+
 	ret.Append(GLSL_SHADER_SOURCE("texgen", SHADER_TEXGEN, &texgenShader, TEXGEN_VERT, TEXGEN_FRAG, "", ""));
 #ifdef _SPLASHDAMAGE //karin: Occlusion testing
 	ret.Append(GLSL_SHADER_SOURCE("occlusionTest", SHADER_OCCLUSIONTEST, &occlusionTestShader, OCCLUSIONTEST_VERT, OCCLUSIONTEST_FRAG, "", ""));
@@ -247,6 +268,10 @@ static void RB_GLSL_GetShaderSources(idList<GLSLShaderProp> &ret)
 	ret.Append(GLSL_SHADER_SOURCE("depth", SHADER_DEPTH, &depthShader, DEPTH_VERT, DEPTH_FRAG, "_USING_DEPTH_TEXTURE", ""));
 	// perforated surface
 	ret.Append(GLSL_SHADER_SOURCE("depthPerforated", SHADER_DEPTH_PERFORATED, &depthPerforatedShader, DEPTH_PERFORATED_VERT, DEPTH_PERFORATED_FRAG, "_USING_DEPTH_TEXTURE", ""));
+#ifdef _VULKAN
+	if (!USING_VULKAN)
+	{
+#endif
 #ifdef GL_ES_VERSION_3_0
 	if(!USING_GLES3 && (!r_useDepthTexture || !r_useCubeDepthTexture))
 #else
@@ -256,6 +281,9 @@ static void RB_GLSL_GetShaderSources(idList<GLSLShaderProp> &ret)
 		ret.Append(GLSL_SHADER_SOURCE("depthColor", SHADER_DEPTH_COLOR, &depthShader_color, DEPTH_VERT, DEPTH_FRAG, GLSL2_SHADOW_MAPPING_COLOR_MACROS(""), ""));
 		ret.Append(GLSL_SHADER_SOURCE("depthPerforatedColor", SHADER_DEPTH_PERFORATED_COLOR, &depthPerforatedShader_color, DEPTH_PERFORATED_VERT, DEPTH_PERFORATED_FRAG, GLSL2_SHADOW_MAPPING_COLOR_MACROS(""), ""));
 	}
+#ifdef _VULKAN
+	}
+#endif
 	// point light
 	ret.Append(GLSL_SHADER_SOURCE("interactionPointLightShadowMapping", SHADER_INTERACTION_POINT_LIGHT, &interactionShadowMappingShader_pointLight, INTERACTION_SHADOW_MAPPING_VERT, INTERACTION_SHADOW_MAPPING_FRAG, GLSL2_SHADOW_MAPPING_CUBE_MACROS("_POINT_LIGHT,PHONG"), "_POINT_LIGHT,PHONG"));
 	ret.Append(GLSL_SHADER_SOURCE("interactionPBRPointLightShadowMapping", SHADER_INTERACTION_PBR_POINT_LIGHT, &interactionShadowMappingPBRShader_pointLight, INTERACTION_SHADOW_MAPPING_VERT, INTERACTION_SHADOW_MAPPING_FRAG, GLSL2_SHADOW_MAPPING_CUBE_MACROS("_POINT_LIGHT,_PBR"), "_POINT_LIGHT,_PBR"));
@@ -537,7 +565,7 @@ static void RB_GLSL_GetUniformLocations(shaderProgram_t *shader)
 
 static const GLSLShaderProp * RB_GLSL_FindShaderProp(const idList<GLSLShaderProp> &Props, int type)
 {
-	for(int i = 0; i < Props.Num()/*<= SHADER_CUSTOM*/; i++)
+	for(int i = 0; i < Props.Num(); i++)
 	{
 		const GLSLShaderProp &prop = Props[i];
 		if(prop.type == type)
@@ -551,15 +579,17 @@ static const GLSLShaderProp * RB_GLSL_FindShaderProp(const idList<GLSLShaderProp
 #else
         if(glConfig.depthTextureAvailable)
 #endif
-            common->Error("Shader prop '%d' not found!\n", type);
+            common->Error("Shader prop depthToColor '%d' not found!\n", type);
     }
+
 #ifdef GL_ES_VERSION_3_0
     else if(type == SHADER_STENCIL_TO_COLOR)
     {
         if(USING_GLES3)
-            common->Error("Shader prop '%d' not found!\n", type);
+            common->Error("Shader prop stencilToColor '%d' not found!\n", type);
     }
 #endif
+
 #ifdef _SHADOW_MAPPING
     else if(type == SHADER_DEPTH_COLOR || type == SHADER_DEPTH_PERFORATED_COLOR)
     {
@@ -568,11 +598,20 @@ static const GLSLShaderProp * RB_GLSL_FindShaderProp(const idList<GLSLShaderProp
 #else
         if(!r_useDepthTexture || !r_useCubeDepthTexture)
 #endif
-            common->Error("Shader prop '%d' not found!\n", type);
+            common->Error("Shader prop depth/depthPerforated '%d' not found!\n", type);
     }
 #endif
+
+#ifdef _RAVEN //karin: only for built-in GLSL shader in Vulkan
+    else if(type >= SHADER_DISPLACEMENT && type <= SHADER_SNIPERSTRETCH2)
+    {
+		return NULL;
+    }
+#endif
+
     else
-    common->Error("Shader prop '%d' not found!\n", type);
+		common->Error("Shader prop '%d' not found!\n", type);
+
 	return NULL;
 }
 
@@ -720,6 +759,9 @@ void R_ReloadGLSLPrograms_f(const idCmdArgs &args)
 
     if(!glslInitialized)
     {
+#ifdef _VULKAN
+    	if (!USING_VULKAN)
+#endif
         RB_CheckGLSLSourceCompiler();
 
         if (!RB_GLSL_InitShaders()) {
@@ -755,6 +797,13 @@ void R_GLSL_Shutdown(void)
 // new
 void RB_GLSL_DeleteShaderProgram(shaderProgram_t *shaderProgram, bool deleteProgram)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		RB_VK_DeleteShaderProgram(shaderProgram, deleteProgram);
+		return;
+	}
+#endif
     const bool isProgram = shaderProgram->program && qglIsProgram(shaderProgram->program);
     const bool isVertexShader = shaderProgram->vertexShader && qglIsShader(shaderProgram->vertexShader);
     const bool isFragmentShader = shaderProgram->fragmentShader && qglIsShader(shaderProgram->fragmentShader);

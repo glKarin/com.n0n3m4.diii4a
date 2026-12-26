@@ -379,4 +379,11 @@ ID_INLINE static void RB_StencilShadowSoft_unbindFramebuffer(void)
 	stencilTexture.Bind();
 }
 
+#ifdef _VULKAN
+ID_INLINE static void RB_StencilShadowSoft_copyStencilBuffer_VK(void)
+{
+	stencilTexture.BlitStencil(); // copy stencil buffer
+}
+#endif
+
 #endif

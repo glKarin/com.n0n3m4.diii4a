@@ -214,6 +214,15 @@ void RB_ComputeDrawSurfMVP( const drawSurf_t * const surf )
 	if(bNeedRestoreDepthRange)
 		qglDepthRangef(0, 0.5);
 
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		static float vk_projectionMatrix[16];
+		R_VK_ClipSpaceZAndFlipY(vk_projectionMatrix, rb_projectionMatrix);
+		myGlMultMatrix(surf->space->modelViewMatrix, vk_projectionMatrix, rb_MVP);
+	}
+	else
+#endif
 	myGlMultMatrix(surf->space->modelViewMatrix, rb_projectionMatrix, rb_MVP);
 }
 
@@ -515,6 +524,15 @@ void RB_BindVariableStageImage(const textureStage_t *texture, const float *shade
 		else
 		{
 #endif
+#ifdef _VULKAN
+		if(USING_VULKAN)
+		{
+			globalImages->cinematicImage->Bind(); // must also bind first
+			R_VK_AddUpdateCinematicImageList(globalImages->cinematicImage, texture->cinematic, (int)(1000 * ( backEnd.viewDef->floatTime + backEnd.viewDef->renderView.shaderParms[11] ) ));
+		}
+		else
+		{
+#endif
 		// offset time by shaderParm[7] (FIXME: make the time offset a parameter of the shader?)
 		// We make no attempt to optimize for multiple identical cinematics being in view, or
 		// for cinematics going at a lower framerate than the renderer.
@@ -525,6 +543,9 @@ void RB_BindVariableStageImage(const textureStage_t *texture, const float *shade
 		} else {
 			globalImages->blackImage->Bind();
 		}
+#ifdef _VULKAN
+		}
+#endif
 #ifdef _MULTITHREAD
 		}
 #endif
@@ -545,6 +566,15 @@ void RB_FinishStageTexture(const textureStage_t *texture, const drawSurf_t *surf
 {
 	if (texture->texgen == TG_DIFFUSE_CUBE || texture->texgen == TG_SKYBOX_CUBE
 	    || texture->texgen == TG_WOBBLESKY_CUBE) {
+#ifdef _VULKAN
+		if(USING_VULKAN && (texture->texgen == TG_SKYBOX_CUBE || texture->texgen == TG_WOBBLESKY_CUBE)) // bind full temp vertex buffer in vulkan in RB_PrepareStageTexturing
+		{
+			// re-binding vertex buffer
+			idDrawVert *tempac = (idDrawVert *)vertexCache.Position(surf->geo->ambientCache);
+			GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_Vertex), 3, GL_FLOAT, false, sizeof(idDrawVert), (void *)&tempac->xyz);
+		}
+		else
+#endif
 		GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_TexCoord), 2, GL_FLOAT, false, sizeof(idDrawVert),
 		                       (void *)&(((idDrawVert *)vertexCache.Position(surf->geo->ambientCache))->st));
 	}

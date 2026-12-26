@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 2.8.12...3.22)
 
 # build type
 if(NOT CMAKE_BUILD_TYPE)

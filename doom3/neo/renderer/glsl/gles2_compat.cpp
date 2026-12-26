@@ -30,6 +30,9 @@
 
 //#pragma pack(push, 1)
 // Draw vertex
+#if 1
+typedef class idDrawVert GLvert;
+#else
 struct GLvert
 {
     GLfloat			xyz[3];
@@ -37,6 +40,7 @@ struct GLvert
     //GLfloat			normal[3];
     GLubyte			color[4];
 };
+#endif
 //#pragma pack(pop)
 // strip size of glXxxxxxPointer/glVertexAttribPointer
 #define GLVERT_STRIP sizeof(GLvert) // 0
@@ -304,6 +308,15 @@ GLRB_PRIV void glesStartRender(void)
     GL_Uniform1fv(SHADER_PARM_ADDR(colorModulate), oneModulate);
 
     GLfloat	gl_MVPMatrix[16];
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		float vk_ProjectionMatrix[16];
+		R_VK_ClipSpaceZAndFlipY(vk_ProjectionMatrix, gl_ProjectionMatrix);
+		myGlMultMatrix(gl_ModelviewMatrix, vk_ProjectionMatrix, gl_MVPMatrix);
+	}
+	else
+#endif
     myGlMultMatrix(gl_ModelviewMatrix, gl_ProjectionMatrix, gl_MVPMatrix);
 
     GL_UniformMatrix4fv(SHADER_PARM_ADDR(modelViewProjectionMatrix), gl_MVPMatrix);
@@ -588,6 +601,11 @@ GLRB_PRIV void glesImmediateModeRender(void)
 
             glesStartRender();
 
+#ifdef _VULKAN
+            if (USING_VULKAN)
+                vertexCache.BindBuffer_VK(NULL);
+            else
+#endif
             qglBindBuffer(GL_ARRAY_BUFFER, 0);
             GL_EnableVertexAttribArray(SHADER_PARM_ADDR(attr_Color));
             if(usingTexCoord)
@@ -603,6 +621,14 @@ GLRB_PRIV void glesImmediateModeRender(void)
             if(usingTexCoord)
                 texcoord = (GLfloat *)&gl_VertexList[0].st[0];
 
+#ifdef _VULKAN
+			if(USING_VULKAN)
+			{
+				vertCache_t *vCache = vertexCache.AllocFrameTempInRendering_VK((void *)vertex, gl_VertexList.Num() * sizeof(idDrawVert), false);
+				GL_VertexAttribPointer(SHADER_PARM_ADDR(attr_Vertex), 3, GL_FLOAT, false, GLVERT_STRIP, vertexCache.Position(vCache));
+			}
+			else
+#endif
             GL_VertexAttribPointer(SHADER_PARM_ADDR(attr_Vertex), 3, GL_FLOAT, false, GLVERT_STRIP, vertex);
             GL_VertexAttribPointer(SHADER_PARM_ADDR(attr_Color), 4, GL_UNSIGNED_BYTE, false, GLVERT_STRIP, color);
             if(usingTexCoord)
@@ -615,6 +641,11 @@ GLRB_PRIV void glesImmediateModeRender(void)
             // commit
             if(gl_IndexList.Num())
             {
+#ifdef _VULKAN
+                if (USING_VULKAN)
+                    vertexCache.BindIndexBuffer_VK(NULL);
+                else
+#endif
                 qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
                 qglDrawElements(gl_RenderType, gl_IndexList.Num(), GL_INDEX_TYPE, &gl_IndexList[0]);
             }
@@ -625,6 +656,10 @@ GLRB_PRIV void glesImmediateModeRender(void)
             if(usingTexCoord)
                 GL_DisableVertexAttribArray(SHADER_PARM_ADDR(attr_TexCoord));
 
+#ifdef _VULKAN
+            if (USING_VULKAN)
+                vertexCache.BindBuffer_VK(NULL);
+#endif
             glesEndRender();
         }
     }
@@ -633,6 +668,11 @@ GLRB_PRIV void glesImmediateModeRender(void)
         const GLboolean usingTexCoord = glesClientStateIsEnabled(GL_TEXTURE_COORD_ARRAY) && gl_UseTexture != 0 && glesIsVertexPointerBinding(GL_TEXTURE_COORD_ARRAY);
         GLboolean usingColor = glesClientStateIsEnabled(GL_COLOR_ARRAY) && glesIsVertexPointerBinding(GL_COLOR_ARRAY);
 
+#ifdef _VULKAN
+        if (USING_VULKAN)
+            vertexCache.BindIndexBuffer_VK(NULL);
+        else
+#endif
         qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
         GL_SelectTexture(0);
         if(!usingTexCoord)
@@ -918,9 +958,20 @@ GLRB_API void glRectf(GLfloat x1, GLfloat y1, GLfloat x2, GLfloat y2)
 
 GLRB_API void glPolygonMode(GLenum face, GLenum mode)
 {
-    (void)face;
-    gl_PolygonMode = mode;
-};
+#ifdef _VULKAN
+	if(USING_VULKAN)
+		vkglPolygonMode(face, mode);
+	else
+	{
+#endif
+	if (qglPolygonMode)
+	    qglPolygonMode(face, mode);
+    else
+        gl_PolygonMode = mode;
+#ifdef _VULKAN
+    }
+#endif
+}
 
 GLRB_API void glVertex3f(GLfloat x, GLfloat y, GLfloat z)
 {
@@ -1240,7 +1291,7 @@ GLRB_API void glDrawPixels(GLint width, GLint height, GLenum format, GLenum data
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
     glLoadIdentity();
-    glOrtho(0, width, 0, height, -1, 1);
+    glOrtho(0, 1, 0, 1, -1, 1);
 
     float tcw, tch;
     glrbCreateDrawPixelsImage(width, height, (const GLubyte *)data, &tcw, &tch);
@@ -1254,13 +1305,13 @@ GLRB_API void glDrawPixels(GLint width, GLint height, GLenum format, GLenum data
 		glVertex2f(0.0f, 0.0f);
 
         glTexCoord2f(0.0f, tch);
-        glVertex2f(0.0f, height);
+        glVertex2f(0.0f, 1.0f);
 
         glTexCoord2f(tcw, 0.0f);
-        glVertex2f(width, 0.0f);
+        glVertex2f(1.0f, 0.0f);
 
 		glTexCoord2f(tcw, tch);
-		glVertex2f(width, height);
+		glVertex2f(1.0f, 1.0f);
 	}
     glEnd();
 
@@ -1565,17 +1616,15 @@ void RB_RenderDepthToColor(bool notPack = false)
     else
         tch = (float)depthStencilRenderer.Height() / (float)depthStencilRenderer.UploadHeight();
 
-    float width = 1.0f;
-    float height = 1.0f;
-    GLfloat vertexes[] = {
+    const GLfloat vertexes[] = {
             0.0f, 0.0f,
             0.0f, 0.0f,
             0.0f, tch,
-            0.0f, height,
+            0.0f, 1.0f,
             tcw, 0.0f,
-            width, 0.0f,
+            1.0f, 0.0f,
             tcw, tch,
-            width, height,
+            1.0f, 1.0f,
     };
 
     qglBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -1588,7 +1637,6 @@ void RB_RenderDepthToColor(bool notPack = false)
     GLfloat	mvp[16];
     esMatrixLoadIdentity((ESMatrix *)mvp);
     esOrtho((ESMatrix *)mvp, 0.0f, 1.0f, 0.0f, 1.0f, -1.0f, 1.0f);
-    esMatrixTranspose((ESMatrix *)mvp);
     GL_UniformMatrix4fv(SHADER_PARM_ADDR(modelViewProjectionMatrix), mvp);
 
     GL_Uniform1i(SHADER_PARMS_ADDR(u_uniformParm, 0), int(notPack));
@@ -1632,17 +1680,15 @@ void RB_RenderStencilToColor(int comp = 0)
     else
         tch = (float)depthStencilRenderer.Height() / (float)depthStencilRenderer.UploadHeight();
 
-    float width = 1.0f;
-    float height = 1.0f;
-    GLfloat vertexes[] = {
+    const GLfloat vertexes[] = {
             0.0f, 0.0f,
             0.0f, 0.0f,
             0.0f, tch,
-            0.0f, height,
+            0.0f, 1.0f,
             tcw, 0.0f,
-            width, 0.0f,
+            1.0f, 0.0f,
             tcw, tch,
-            width, height,
+            1.0f, 1.0f,
     };
 
     qglBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -1655,7 +1701,6 @@ void RB_RenderStencilToColor(int comp = 0)
     GLfloat	mvp[16];
     esMatrixLoadIdentity((ESMatrix *)mvp);
     esOrtho((ESMatrix *)mvp, 0.0f, 1.0f, 0.0f, 1.0f, -1.0f, 1.0f);
-    esMatrixTranspose((ESMatrix *)mvp);
     GL_UniformMatrix4fv(SHADER_PARM_ADDR(modelViewProjectionMatrix), mvp);
 
     GL_Uniform1i(SHADER_PARMS_ADDR(u_uniformParm, 0), comp);

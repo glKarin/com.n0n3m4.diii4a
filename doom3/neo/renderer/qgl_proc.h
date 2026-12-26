@@ -218,4 +218,9 @@ QGLPROC(glGetQueryObjectuiv, void, (GLuint id, GLenum pname, GLuint *params))
 
 #endif
 
+// OpenGL 1.x
+QGLPROC(glPolygonMode, void, (GLenum face, GLenum mode))
+QGLPROC(glGetCompressedTexImage, void, (GLenum target, GLint lod, GLvoid *img))
+QGLPROC(glGetTexImage, void, (GLenum target, GLint level, GLenum format, GLenum type, GLvoid *pixels))
+
 #undef QGLPROC

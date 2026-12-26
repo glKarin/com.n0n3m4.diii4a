@@ -49,8 +49,13 @@ extern const float zero[] = { 0.0f };
 extern const float one[] = { 1.0f };
 extern const float negOne[] = { -1.0f };
 #ifdef COLOR_MODULATE_IS_NORMALIZED
+#ifdef _VULKAN
+float oneModulate[] = { 1.0f / 255.0f };
+float negOneModulate[] = { -1.0f / 255.0f };
+#else
 extern const float oneModulate[] = { 1.0f / 255.0f };
 extern const float negOneModulate[] = { -1.0f / 255.0f };
+#endif
 #endif
 
 /*
@@ -119,6 +124,13 @@ void RB_PrepareStageTexturing(const shaderStage_t *pStage,  const drawSurf_t *su
 	}
 
 	else if (pStage->texture.texgen == TG_SKYBOX_CUBE || pStage->texture.texgen == TG_WOBBLESKY_CUBE) {
+#ifdef _VULKAN
+		if(USING_VULKAN) // need to bind full temp vertex buffer in vulkan
+		{
+			GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_Vertex), 3, GL_FLOAT, false, sizeof(idDrawVert), vertexCache.Position(surf->dynamicTexCoords));
+		}
+		else
+#endif
 		GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_TexCoord), 3, GL_FLOAT, false, 0,
 		                       vertexCache.Position(surf->dynamicTexCoords));
 	}
@@ -238,6 +250,15 @@ void RB_FinishStageTexturing(const shaderStage_t *pStage, const drawSurf_t *surf
 	if (pStage->texture.texgen == TG_DIFFUSE_CUBE || pStage->texture.texgen == TG_SKYBOX_CUBE
 			//k: reflection cubemap // || pStage->texture.texgen == TG_REFLECT_CUBE
 	    || pStage->texture.texgen == TG_WOBBLESKY_CUBE) {
+#ifdef _VULKAN
+		if(USING_VULKAN && (pStage->texture.texgen == TG_SKYBOX_CUBE || pStage->texture.texgen == TG_WOBBLESKY_CUBE)) // bind full temp vertex buffer in vulkan in RB_PrepareStageTexturing
+		{
+			// re-binding vertex buffer
+			idDrawVert *tempac = (idDrawVert *)vertexCache.Position(surf->geo->ambientCache);
+			GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_Vertex), 3, GL_FLOAT, false, sizeof(idDrawVert), (void *)&tempac->xyz);
+		}
+		else
+#endif
 		 GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_TexCoord), 2, GL_FLOAT, false, sizeof(idDrawVert), (void *)&ac->st);
 	} else if (pStage->texture.texgen == TG_GLASSWARP) {
 		GL_SelectTexture( 2 );
@@ -1329,7 +1350,11 @@ void RB_STD_T_RenderShaderPasses(const drawSurf_t *surf)
                     newStageAttrIsSet[index] = true;
                 }
 
+#ifdef _VULKAN
+                if(!newStageUniformIsSet[index] || USING_VULKAN)
+#else
                 if(!newStageUniformIsSet[index])
+#endif
                 {
                     RB_STD_T_SetNewShaderPassesUniforms(surf, rb_MVP);
                     newStageUniformIsSet[index] = true;
@@ -1347,7 +1372,11 @@ void RB_STD_T_RenderShaderPasses(const drawSurf_t *surf)
                     customNewStageAttrIsSet.Append(index);
                 }
 
+#ifdef _VULKAN
+               if(customNewStageUniformIsSet.FindIndex(index) < 0 || USING_VULKAN)
+#else
                if(customNewStageUniformIsSet.FindIndex(index) < 0)
+#endif
                 {
                     RB_STD_T_SetNewShaderPassesUniforms(surf, rb_MVP);
                     customNewStageUniformIsSet.Append(index);

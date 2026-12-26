@@ -411,8 +411,48 @@ static /*ID_INLINE */void RB_GLSL_DrawInteraction_stencilShadow_soft_copyStencil
 		RB_GLSL_CreateDrawInteractions(vLight->globalInteractions);
 	}
 }
-#endif
-#endif
+
+#ifdef _VULKAN
+static /*ID_INLINE */void RB_GLSL_DrawInteraction_stencilShadow_soft_copyStencil_VK(viewLight_t *vLight)
+{
+	if (vLight->globalShadows || vLight->localShadows)
+	{
+        RB_StencilShadowPass(vLight->globalShadows);
+        RB_StencilShadowSoft_copyStencilBuffer_VK(); // copy stencil buffer
+        RB_GLSL_CreateDrawInteractions_softStencilShadow(vLight->localInteractions, 0xFF);
+
+        RB_StencilShadowPass(vLight->localShadows);
+        RB_StencilShadowSoft_copyStencilBuffer_VK(); // copy stencil buffer
+        RB_GLSL_CreateDrawInteractions_softStencilShadow(vLight->globalInteractions, 0xFF);
+    }
+	else
+	{
+		RB_GLSL_CreateDrawInteractions(vLight->localInteractions);
+		RB_GLSL_CreateDrawInteractions(vLight->globalInteractions);
+	}
+}
+
+static /*ID_INLINE */void RB_GLSL_DrawInteraction_stencilShadow_soft_copyStencil_combine_VK(viewLight_t *vLight)
+{
+	if (vLight->globalShadows || vLight->localShadows)
+	{
+        RB_StencilShadowPass(vLight->globalShadows);
+        RB_StencilShadowPass(vLight->localShadows);
+        RB_StencilShadowSoft_copyStencilBuffer_VK(); // copy stencil buffer
+
+        RB_GLSL_CreateDrawInteractions_softStencilShadow(vLight->localInteractions, 1);
+        RB_GLSL_CreateDrawInteractions_softStencilShadow(vLight->globalInteractions, 2);
+	}
+	else
+	{
+		RB_GLSL_CreateDrawInteractions(vLight->localInteractions);
+		RB_GLSL_CreateDrawInteractions(vLight->globalInteractions);
+	}
+}
+
+#endif // end _VULKAN
+#endif // end _SOFT_STENCIL_SHADOW
+#endif // end _STENCIL_SHADOW_IMPROVE
 
 #ifdef _SHADOW_MAPPING
 // combine
@@ -427,8 +467,8 @@ static /*ID_INLINE */void RB_GLSL_DrawInteraction_shadowMapping(viewLight_t *vLi
             if( vLight->parallel )
             {
                 side = 0;
-#ifdef GL_ES_VERSION_3_0
-                if(USING_GLES3 && r_shadowMapParallelSplitFrustums > 0)
+#if defined(GL_ES_VERSION_3_0) || defined(_VULKAN)
+            	if(USING_MODERN_API && r_shadowMapParallelSplitFrustums > 0)
                     sideStop = r_shadowMapParallelSplitFrustums + 1;
                 else
 #endif
@@ -459,6 +499,17 @@ static /*ID_INLINE */void RB_GLSL_DrawInteraction_shadowMapping(viewLight_t *vLi
 			{
 				RB_ShadowMapPasses( vLight->globalShadows, vLight->localShadows, r_shadowMapPerforated ? vLight->perforatedShadows : NULL, m );
 			}
+#ifdef _VULKAN
+			if(USING_VULKAN)
+			{
+				if(backEnd.glState.currentFramebuffer)
+				{
+					backEnd.glState.currentFramebuffer->EndRendering_VK();
+					Framebuffer::BindNull();
+					RB_ResetViewportAndScissorToDefaultCamera(backEnd.viewDef);
+				}
+			}
+#endif
 
 			RB_GLSL_CreateDrawInteractions_shadowMapping(vLight->localInteractions);
 			RB_GLSL_CreateDrawInteractions_shadowMapping(vLight->globalInteractions);
@@ -489,8 +540,8 @@ static /*ID_INLINE */void RB_GLSL_DrawInteraction_shadowMapping_separate(viewLig
             if( vLight->parallel )
             {
                 side = 0;
-#ifdef GL_ES_VERSION_3_0
-                if(USING_GLES3 && r_shadowMapParallelSplitFrustums > 0)
+#if defined(GL_ES_VERSION_3_0) || defined(_VULKAN)
+            	if(USING_MODERN_API && r_shadowMapParallelSplitFrustums > 0)
                     sideStop = r_shadowMapParallelSplitFrustums + 1;
                 else
 #endif
@@ -521,6 +572,17 @@ static /*ID_INLINE */void RB_GLSL_DrawInteraction_shadowMapping_separate(viewLig
             {
                 RB_ShadowMapPass( vLight->globalShadows, m, SHADOW_MAPPING_VOLUME, true );
             }
+#ifdef _VULKAN
+			if(USING_VULKAN)
+			{
+				if(backEnd.glState.currentFramebuffer)
+				{
+					backEnd.glState.currentFramebuffer->EndRendering_VK();
+					Framebuffer::BindNull();
+					RB_ResetViewportAndScissorToDefaultCamera(backEnd.viewDef);
+				}
+			}
+#endif
             RB_GLSL_CreateDrawInteractions_shadowMapping(vLight->localInteractions);
 
             for( m = side; m < sideStop ; m++ )
@@ -535,6 +597,17 @@ static /*ID_INLINE */void RB_GLSL_DrawInteraction_shadowMapping_separate(viewLig
                     RB_ShadowMapPass( vLight->perforatedShadows, m, SHADOW_MAPPING_SURFACE, false );
                 }
             }
+#ifdef _VULKAN
+			if(USING_VULKAN)
+			{
+				if(backEnd.glState.currentFramebuffer)
+				{
+					backEnd.glState.currentFramebuffer->EndRendering_VK();
+					Framebuffer::BindNull();
+					RB_ResetViewportAndScissorToDefaultCamera(backEnd.viewDef);
+				}
+			}
+#endif
             RB_GLSL_CreateDrawInteractions_shadowMapping(vLight->globalInteractions);
 
             qglEnable(GL_STENCIL_TEST);
@@ -649,10 +722,19 @@ void RB_GLSL_DrawInteractions(void)
 		{
 			if(harm_r_stencilShadowSoftBias.GetFloat() != 0.0f || r_stencilShadowAlpha < 1.0)
 			{
+#ifdef _VULKAN
+				if(USING_VULKAN)
+					func = r_stencilShadowCombine ? RB_GLSL_DrawInteraction_stencilShadow_soft_copyStencil_combine_VK : RB_GLSL_DrawInteraction_stencilShadow_soft_copyStencil_VK;
+				else
+				{
+#endif
 				if(r_stencilShadowSoftCopyStencilBuffer)
 					func = r_stencilShadowCombine ? RB_GLSL_DrawInteraction_stencilShadow_soft_copyStencil_combine : RB_GLSL_DrawInteraction_stencilShadow_soft_copyStencil;
 				else
 					func = r_stencilShadowCombine ? RB_GLSL_DrawInteraction_stencilShadow_soft_copyDepth_combine : RB_GLSL_DrawInteraction_stencilShadow_soft_copyDepth;
+#ifdef _VULKAN
+				}
+#endif
 			}
 		}
 #endif
@@ -681,11 +763,13 @@ void RB_GLSL_DrawInteractions(void)
 	if(ShadowMapping)
 	{
 		RB_GetClearColor(clearColor);
+#ifdef SHADOW_MAPPING_DEBUG
 		if(r_dumpShadowMapFrontEnd)
 		{
 			r_dumpShadowMap = true;
 			r_dumpShadowMapFrontEnd = false;
 		}
+#endif
 
 		func = r_shadowMapCombine ? RB_GLSL_DrawInteraction_shadowMapping : RB_GLSL_DrawInteraction_shadowMapping_separate;
 	}
@@ -698,7 +782,9 @@ void RB_GLSL_DrawInteractions(void)
 	{
 		qglClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
 	}
+#ifdef SHADOW_MAPPING_DEBUG
     r_dumpShadowMap = false;
+#endif
 #endif
 }
 

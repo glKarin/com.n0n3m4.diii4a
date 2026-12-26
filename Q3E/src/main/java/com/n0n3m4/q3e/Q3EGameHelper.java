@@ -230,6 +230,7 @@ class Q3EGameHelper
 
         int glVersion = preferences.getInt(Q3EPreference.pref_harm_opengl, Q3EGLConstants.GetPreferOpenGLESVersion());
         boolean multithread = preferences.getBoolean(Q3EPreference.pref_harm_multithreading, true);
+        boolean vulkan = preferences.getBoolean(Q3EPreference.pref_harm_vulkan, false);
 
         // force enable soft shadow mapping
         if(!command.HasProp("r_useShadowMapping"))
@@ -257,6 +258,19 @@ class Q3EGameHelper
         {
             if(!command.HasProp("harm_r_renderToolsMultithread"))
                 command.SetProp("harm_r_renderToolsMultithread", "1");
+        }
+        // force enable debug rendertools in multithreading
+        if(Q3E.q3ei.isETQW)
+        {
+            if(!command.HasProp("harm_r_renderBackend"))
+                command.RemoveProp("harm_r_renderBackend");
+        }
+        else
+        {
+            if(vulkan)
+                command.SetProp("harm_r_renderBackend", "vulkan");
+            else
+                command.RemoveProp("harm_r_renderBackend");
         }
 
         return command.toString();

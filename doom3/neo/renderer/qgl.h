@@ -124,6 +124,18 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef GL_LUMINANCE8_ALPHA8 //karin: !!Only for OpenGLES2.0 compat, it not same value if in OpenGL!!
 #define GL_LUMINANCE8_ALPHA8	GL_LUMINANCE_ALPHA
 #endif
+#ifndef GL_BGR
+#define GL_BGR					0x80E0
+#endif
+#ifndef GL_BGR_EXT
+#define GL_BGR_EXT					GL_BGR
+#endif
+#ifndef GL_BGRA
+#define GL_BGRA					0x80E1
+#endif
+#ifndef GL_BGRA_EXT
+#define GL_BGRA_EXT					GL_BGRA
+#endif
 //#endif
 
 // GLES3.1
@@ -266,6 +278,9 @@ If you have questions concerning this license or the applicable additional terms
 // not support on OpenGLES standard
 #define GL_SAMPLES_PASSED                 0x8914
 #endif
+
+
+#define qglGetCompressedTexImageARB qglGetCompressedTexImage
 
 
 //#include "matrix/esUtil.h"
@@ -534,7 +549,7 @@ extern BOOL(WINAPI * qwglSwapLayerBuffers)(HDC, UINT);
 #define qglEnableClientState glEnableClientState
 #define qglPushAttrib glPushAttrib
 #define qglPopAttrib glPopAttrib
-#define qglPolygonMode glPolygonMode
+//#define qglPolygonMode glPolygonMode
 #define qglRasterPos2f glRasterPos2f
 #define qglRasterPos3f glRasterPos3f
 #define qglRasterPos3fv glRasterPos3fv

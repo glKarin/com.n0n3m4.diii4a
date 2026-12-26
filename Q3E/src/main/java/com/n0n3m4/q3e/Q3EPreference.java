@@ -294,6 +294,7 @@ public final class Q3EPreference
     public static final String pref_harm_view_motion_gyro_dead_zone = "q3e_harm_view_motion_gyro_dead_zone"; //k
     public static final String pref_harm_auto_quick_load              = "q3e_harm_auto_quick_load"; //k
     public static final String pref_harm_multithreading               = "q3e_harm_multithreading"; //k
+    public static final String pref_harm_vulkan               = "q3e_harm_vulkan"; //k
     public static final String pref_harm_s_driver                     = "q3e_harm_s_driver"; //k
     public static final String pref_harm_function_key_toolbar         = "harm_function_key_toolbar"; //k
     public static final String pref_harm_function_key_toolbar_y       = "harm_function_key_toolbar_y"; //k

@@ -170,6 +170,24 @@ static void RB_RenderTriangleSurface_polygon(const srfTriangles_t *tri)
 	GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_Vertex), 3, GL_FLOAT, false, sizeof(idDrawVert), ac->xyz.ToFloatPtr());
 	GL_VertexAttribPointer(offsetof(shaderProgram_t, attr_TexCoord), 2, GL_FLOAT, false, sizeof(idDrawVert), ac->st.ToFloatPtr());
 
+#ifdef __ANDROID__
+
+#ifdef _VULKAN
+	if(USING_VULKAN)
+		RB_DrawElementsWithCounters(tri);
+	else
+#endif
+
+#else
+
+#ifdef _VULKAN
+	if(USING_GL || USING_VULKAN)
+#else
+	if (USING_GL)
+#endif
+		RB_DrawElementsWithCounters(tri);
+	else
+#endif
 	RB_DrawElementsWithCounters_polygon(tri);
 }
 
@@ -826,6 +844,16 @@ Draw the depth buffer as colors
 */
 void RB_ShowDepthBuffer(void)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		if (!r_showDepth.GetBool()) {
+			return;
+		}
+		RB_RenderDepthToColor_VK(r_showDepth.GetInteger() == 1);
+		return;
+	}
+#endif
 //#if !defined(GL_ES_VERSION_2_0) // qglReadPixels(GL_DEPTH_COMPONENT)
 #if !defined(__ANDROID__)
     if (!r_showDepth.GetBool()) {
@@ -954,6 +982,24 @@ Draw the stencil buffer as colors
 */
 void RB_ShowStencilBuffer(void)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		if (r_showStencil.GetInteger() < 1) {
+			return;
+		}
+
+		int comp = 0;
+		if(r_showStencil.GetInteger() == 1 || (r_showStencil.GetInteger() & 2))
+			comp |= 1;
+		if(r_showStencil.GetInteger() == 1 || (r_showStencil.GetInteger() & 4))
+			comp |= 2;
+		if(r_showStencil.GetInteger() == 1 || (r_showStencil.GetInteger() & 8))
+			comp |= 4;
+		RB_RenderStencilToColor_VK(comp);
+		return;
+	}
+#endif
 //#if !defined(GL_ES_VERSION_2_0) // qglReadPixels(GL_STENCIL_INDEX)
 #if !defined(__ANDROID__)
     if (!r_showStencil.GetBool()) {

@@ -218,7 +218,10 @@ void idImage::UploadCompressedNormalMap(int width, int height, const byte *rgba,
 //=======================================================================
 
 
-static byte	mipBlendColors[16][4] = {
+#if !defined(_VULKAN)
+static
+#endif
+byte	mipBlendColors[16][4] = {
 	{0,0,0,0},
 	{255,0,0,128},
 	{0,255,0,128},
@@ -257,6 +260,13 @@ SetImageFilterAndRepeat
 */
 void idImage::SetImageFilterAndRepeat() const
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		SetImageFilterAndRepeat_VK();
+		return;
+	}
+#endif
 	// set the minimize / maximize filtering
 	switch (filter) {
 		case TF_DEFAULT:
@@ -402,40 +412,7 @@ void idImage::GetDownsize(int &scaled_width, int &scaled_height) const
 	}
 }
 
-/*
-================
-GenerateImage
-
-The alpha channel bytes should be 255 if you don't
-want the channel.
-
-We need a material characteristic to ask for specific texture modes.
-
-Designed limitations of flexibility:
-
-No support for texture borders.
-
-No support for texture border color.
-
-No support for texture environment colors or GL_BLEND or GL_DECAL
-texture environments, because the automatic optimization to single
-or dual component textures makes those modes potentially undefined.
-
-No non-power-of-two images.
-
-No palettized textures.
-
-There is no way to specify separate wrap/clamp values for S and T
-
-There is no way to specify explicit mip map levels
-
-================
-*/
-
-#include "image/Image_load_compression.cpp"
-
 #ifdef _SPLASHDAMAGE
-
 /*
 ==================
 R_BlendOverTexture
@@ -490,7 +467,155 @@ void idImage::SetMipmapLevel( byte *pixels, int width, int height, int level, mi
 		R_BlendOverTexture( pixels, width * height, mipBlendColors[idMath::ClampInt( 0, 15, level )] );
 	}
 }
+#endif
 
+#include "image/Image_load_compression.cpp"
+
+bool idImage::GenerateImageETC(const byte *pic, int width, int height,
+                      textureFilter_t filterParm, bool allowDownSizeParm,
+                      textureRepeat_t repeatParm, textureDepth_t depthParm)
+{
+	if(!R_ETC_AllowPrecompressedImage(this, depthParm))
+		return false;
+
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		return GenerateImageETC_VK(pic, width, height, filterParm, allowDownSizeParm, repeatParm, depthParm);
+	}
+#endif
+
+	int	scaled_width = MakePowerOfTwo(width);
+	int scaled_height = MakePowerOfTwo(height);
+	if (scaled_width != width || scaled_height != height) {
+		common->Error("R_CreateImage: not a power of 2 image");
+	}
+
+	PurgeImage();
+
+	filter = filterParm;
+	allowDownSize = allowDownSizeParm;
+	repeat = repeatParm;
+	depth = depthParm;
+
+	if (!glConfig.isInitialized) {
+		return false;
+	}
+
+	GetDownsize(scaled_width, scaled_height);
+
+	// generate the texture number
+	qglGenTextures(1, &texnum);
+
+	// select proper internal format before we resample
+	internalFormat = GL_RGBA;
+
+	int uw = width;
+	int uh = height;
+
+	if ((scaled_width == uw) && (scaled_height == uh)) {
+	} else {
+		uw >>= 1;
+		uh >>= 1;
+
+		if (uw < 1) {
+			uw = 1;
+		}
+
+		if (uh < 1) {
+			uh = 1;
+		}
+
+		while (uw > scaled_width || uh > scaled_height) {
+			uw >>= 1;
+			uh >>= 1;
+
+			if (uw < 1) {
+				uw = 1;
+			}
+
+			if (uh < 1) {
+				uh = 1;
+			}
+		}
+
+		// one might have shrunk down below the target size
+		scaled_width = uw;
+		scaled_height = uh;
+	}
+
+	uploadHeight = scaled_height;
+	uploadWidth = scaled_width;
+#ifdef _SPLASHDAMAGE
+	sourceWidth = scaled_width;
+	sourceHeight = scaled_height;
+#endif
+	type = TT_2D;
+	// upload the main image level
+	Bind();
+
+	char filename[MAX_IMAGE_NAME];
+	ImageProgramStringToCompressedFileName(imgName, filename);
+	idStr etcCompressionFileName = R_ETC_GeneratePrecompressionFileName(filename);
+
+	if(!R_ETC_UploadPrecompressedImage(etcCompressionFileName, scaled_width, scaled_height))
+	{
+		imageMipmap_t imgData;
+		int icType = R_ETC_GenerateImageMipmapData(imgData, pic, width, height, filterParm, allowDownSizeParm, repeatParm, depthParm);
+
+		// We may skip some mip maps if we are downsizing
+		int skipMip = imgData.SkipMipmaps(scaled_width, scaled_height);
+
+		// create and upload the mip map levels, which we do in all cases, even if we don't think they are needed
+		for(int miplevel = skipMip; miplevel < imgData.NumLevels(); miplevel++)
+		{
+			const imageMipmapLevel_t &mipmap = imgData.GetMipmap(miplevel);
+
+			const byte *scaledBuffer = imgData.GetData(miplevel);
+
+			R_ETC_CompressedTexImage2D(icType, GL_TEXTURE_2D, miplevel - skipMip, internalFormat, mipmap.width, mipmap.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
+		}
+
+		R_ETC_WritePrecompressedImage(etcCompressionFileName, icType, false, imgData);
+	}
+
+	SetImageFilterAndRepeat();
+
+	GL_CheckErrors();
+
+	return true;
+}
+
+/*
+================
+GenerateImage
+
+The alpha channel bytes should be 255 if you don't
+want the channel.
+
+We need a material characteristic to ask for specific texture modes.
+
+Designed limitations of flexibility:
+
+No support for texture borders.
+
+No support for texture border color.
+
+No support for texture environment colors or GL_BLEND or GL_DECAL
+texture environments, because the automatic optimization to single
+or dual component textures makes those modes potentially undefined.
+
+No non-power-of-two images.
+
+No palettized textures.
+
+There is no way to specify separate wrap/clamp values for S and T
+
+There is no way to specify explicit mip map levels
+
+================
+*/
+#ifdef _SPLASHDAMAGE
 void idImage::GenerateImage(const byte *pic, int width, int height,
                             textureFilter_t filterParm, bool allowDownSizeParm,
                             textureRepeat_t repeatParm, textureDepth_t depthParm, mipmapState_t mipmapState)
@@ -500,6 +625,13 @@ void idImage::GenerateImage(const byte *pic, int width, int height,
 							textureRepeat_t repeatParm, textureDepth_t depthParm)
 #endif
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		GenerateImage_VK(pic, width, height, filterParm, allowDownSizeParm, repeatParm, depthParm);
+		return;
+	}
+#endif
 	bool	preserveBorder;
 	byte		*scaledBuffer;
 	int			scaled_width, scaled_height;
@@ -695,7 +827,7 @@ void idImage::GenerateImage(const byte *pic, int width, int height,
 	} else
 #endif
 	{
-		myglTexImage2D(this, GL_TEXTURE_2D, 0, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
+		qglTexImage2D(GL_TEXTURE_2D, 0, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
 	}
 
 	// create and upload the mip map levels, which we do in all cases, even if we don't think they are needed
@@ -742,7 +874,7 @@ void idImage::GenerateImage(const byte *pic, int width, int height,
 		} else
 #endif
 		{
-            myglTexImage2D(this, GL_TEXTURE_2D, miplevel, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
+            qglTexImage2D(GL_TEXTURE_2D, miplevel, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
 		}
 	}
 
@@ -906,6 +1038,116 @@ void idImage::Generate3DImage(const byte *pic, int width, int height, int picDep
 }
 #endif
 
+bool idImage::GenerateCubeImageETC(const byte *pic[6], int size,
+                                textureFilter_t filterParm, bool allowDownSizeParm,
+                                textureDepth_t depthParm)
+{
+	if(!R_ETC_AllowPrecompressedImage(this, depthParm))
+		return false;
+		
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		return GenerateCubeImageETC_VK(pic, size, filterParm, allowDownSizeParm, depthParm);
+	}
+#endif
+	int			scaled_width, scaled_height;
+	int			width, height;
+
+	PurgeImage();
+
+	filter = filterParm;
+	allowDownSize = allowDownSizeParm;
+	depth = depthParm;
+
+	type = TT_CUBIC;
+
+	// if we don't have a rendering context, just return after we
+	// have filled in the parms.  We must have the values set, or
+	// an image match from a shader before OpenGL starts would miss
+	// the generated texture
+	if (!glConfig.isInitialized) {
+		return false;
+	}
+
+#if !defined(GL_ES_VERSION_2_0)
+	if (! glConfig.cubeMapAvailable) {
+		return;
+	}
+#endif
+
+	width = height = size;
+#ifdef _SPLASHDAMAGE
+	sourceWidth = width;
+	sourceHeight = height;
+#endif
+
+	// generate the texture number
+	qglGenTextures(1, &texnum);
+
+	// select proper internal format before we resample
+	internalFormat = SelectInternalFormat(pic, 6, width, height, depth);
+
+	// don't bother with downsample for now
+	scaled_width = width;
+	scaled_height = height;
+
+	uploadHeight = scaled_height;
+	uploadWidth = scaled_width;
+
+	Bind();
+
+	char filename[MAX_IMAGE_NAME];
+	ImageProgramStringToCompressedFileName(imgName, filename);
+	idStr etcCompressionFileName = R_ETC_GeneratePrecompressionFileName(filename);
+
+	if(!R_ETC_UploadPrecompressedCubeImage(etcCompressionFileName, scaled_width))
+	{
+		imageMipmap_t imgData;
+		int icType = R_ETC_GenerateCubeImageMipmapData(imgData, pic, width, filterParm, allowDownSizeParm, depthParm);
+
+		// create and upload the mip map levels, which we do in all cases, even if we don't think they are needed
+		for(int miplevel = 0; miplevel < imgData.NumLevels(); miplevel++)
+		{
+			const imageMipmapLevel_t &mipmap = imgData.GetMipmap(miplevel);
+
+			scaled_width = mipmap.width;
+			scaled_height = mipmap.height;
+			const byte *scaledBuffer = imgData.GetData(miplevel);
+
+			R_ETC_CompressedTexImage2DCube(icType, GL_TEXTURE_CUBE_MAP_POSITIVE_X, miplevel, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
+		}
+
+		R_ETC_WritePrecompressedImage(etcCompressionFileName, icType, true, imgData);
+	}
+
+	// no other clamp mode makes sense
+	qglTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	qglTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+	// set the minimize / maximize filtering
+	switch (filter) {
+		case TF_DEFAULT:
+			qglTexParameterf(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, globalImages->textureMinFilter);
+			qglTexParameterf(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, globalImages->textureMaxFilter);
+			break;
+		case TF_LINEAR:
+			qglTexParameterf(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			qglTexParameterf(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			break;
+		case TF_NEAREST:
+			qglTexParameterf(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			qglTexParameterf(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+			break;
+		default:
+			common->FatalError("R_CreateImage: bad texture filter");
+	}
+
+	// see if we messed anything up
+	GL_CheckErrors();
+
+	return true;
+}
 
 /*
 ====================
@@ -918,6 +1160,13 @@ void idImage::GenerateCubeImage(const byte *pic[6], int size,
                                 textureFilter_t filterParm, bool allowDownSizeParm,
                                 textureDepth_t depthParm)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		GenerateCubeImage_VK(pic, size, filterParm, allowDownSizeParm, depthParm);
+		return;
+	}
+#endif
 	int			scaled_width, scaled_height;
 	int			width, height;
 	int			i;
@@ -990,7 +1239,7 @@ void idImage::GenerateCubeImage(const byte *pic[6], int size,
 	// upload the base level
 	// FIXME: support GL_COLOR_INDEX8_EXT?
 	for (i = 0 ; i < 6 ; i++) {
-		myglTexImage2D(NULL,GL_TEXTURE_CUBE_MAP_POSITIVE_X+i, 0, internalFormat, scaled_width, scaled_height, 0,
+		qglTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X+i, 0, internalFormat, scaled_width, scaled_height, 0,
 		              GL_RGBA, GL_UNSIGNED_BYTE, pic[i]);
 	}
 
@@ -1009,7 +1258,7 @@ void idImage::GenerateCubeImage(const byte *pic[6], int size,
 		for (i = 0 ; i < 6 ; i++) {
 			byte	*shrunken;
 
-			myglTexImage2D(NULL,GL_TEXTURE_CUBE_MAP_POSITIVE_X+i, miplevel, internalFormat,
+			qglTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X+i, miplevel, internalFormat,
 			              scaled_width / 2, scaled_height / 2, 0,
 			              GL_RGBA, GL_UNSIGNED_BYTE, shrunk[i]);
 
@@ -1392,7 +1641,30 @@ versions of everything to speed future load times.
 */
 void idImage::WritePrecompressedImage()
 {
-#if !defined(GL_ES_VERSION_2_0)
+#if defined(GL_ES_VERSION_2_0)
+
+#ifdef __ANDROID__
+
+#ifdef _VULKAN
+	if (!USING_VULKAN)
+		return;
+#else
+	return;
+#endif
+
+#else
+
+#ifdef _VULKAN
+	if (!USING_GL || !USING_VULKAN)
+		return;
+#else
+	if (!USING_GL)
+		return;
+#endif
+
+#endif
+
+#endif
 
 	// Always write the precompressed image if we're making a build
 	if (!com_makingBuild.GetBool()) {
@@ -1423,6 +1695,7 @@ void idImage::WritePrecompressedImage()
 	int bitSize = 0;
 
 	switch (internalFormat) {
+#if !defined(GL_ES_VERSION_2_0)
 		case GL_COLOR_INDEX8_EXT:
 		case GL_COLOR_INDEX:
 			// this will not work with dds viewers but we need it in this format to save disk
@@ -1430,8 +1703,11 @@ void idImage::WritePrecompressedImage()
 			altInternalFormat = GL_COLOR_INDEX;
 			bitSize = 24;
 			break;
+#endif
 		case 1:
+#if !defined(GL_ES_VERSION_2_0)
 		case GL_INTENSITY8:
+#endif
 		case GL_LUMINANCE8:
 		case 3:
 		case GL_RGB8:
@@ -1536,7 +1812,11 @@ void idImage::WritePrecompressedImage()
 				break;
 		}
 	} else {
+#if !defined(GL_ES_VERSION_2_0)
 		header.ddspf.dwFlags = (internalFormat == GL_COLOR_INDEX8_EXT) ? DDSF_RGB | DDSF_ID_INDEXCOLOR : DDSF_RGB;
+#else
+		header.ddspf.dwFlags = DDSF_RGB;
+#endif
 		header.ddspf.dwRGBBitCount = bitSize;
 
 		switch (altInternalFormat) {
@@ -1547,7 +1827,9 @@ void idImage::WritePrecompressedImage()
 				// Fall through
 			case GL_BGR_EXT:
 			case GL_LUMINANCE:
+#if !defined(GL_ES_VERSION_2_0)
 			case GL_COLOR_INDEX:
+#endif
 				header.ddspf.dwRBitMask = 0x00FF0000;
 				header.ddspf.dwGBitMask = 0x0000FF00;
 				header.ddspf.dwBBitMask = 0x000000FF;
@@ -1625,7 +1907,6 @@ void idImage::WritePrecompressedImage()
 	}
 
 	fileSystem->CloseFile(f);
-#endif
 }
 
 /*
@@ -1814,6 +2095,13 @@ has completed
 */
 void idImage::UploadPrecompressedImage(byte *data, int len)
 {
+#ifdef _VULKAN
+	if(USING_VULKAN)
+	{
+		UploadPrecompressedImage_VK(data, len);
+		return;
+	}
+#endif
 	ddsFileHeader_t	*header = (ddsFileHeader_t *)(data + 4);
 
 	// ( not byte swapping dwReserved1 dwReserved2 )
@@ -1959,143 +2247,6 @@ void idImage::UploadPrecompressedImage(byte *data, int len)
 	SetImageFilterAndRepeat();
 }
 
-int idImage::GenerateImageETC(int width, int height,
-                      textureFilter_t filterParm, bool allowDownSizeParm,
-                      textureRepeat_t repeatParm, textureDepth_t depthParm)
-{
-	bool	preserveBorder;
-	int	scaled_width, scaled_height;
-
-    if(!r_useETC1.GetBool() || (!imgName.IsEmpty() && imgName[0] == '_'))
-        return 0;
-
-	int	sw = MakePowerOfTwo(width);
-	int sh = MakePowerOfTwo(height);
-	if (sw != width || sh != height) {
-		common->Error("R_CreateImage: not a power of 2 image");
-	}
-	GetDownsize(sw, sh);
-	char filename[MAX_IMAGE_NAME];
-	const char *fptr = &filename[0];
-	ImageProgramStringToCompressedFileName(imgName, filename);
-	idStr glesCompressionName = R_GenerateCompressionFileName(fptr, sw, sh, "etc", 0);
-	if (!etcavail(glesCompressionName.c_str()))
-		return 0;
-
-	PurgeImage();
-
-	filter = filterParm;
-	allowDownSize = allowDownSizeParm;
-	repeat = repeatParm;
-	depth = depthParm;
-
-	if (!glConfig.isInitialized) {
-		return 0;
-	}
-
-	// don't let mip mapping smear the texture into the clamped border
-	if (repeat == TR_CLAMP_TO_ZERO) {
-		preserveBorder = true;
-	} else {
-		preserveBorder = false;
-	}
-
-	// make sure it is a power of 2
-	scaled_width = MakePowerOfTwo(width);
-	scaled_height = MakePowerOfTwo(height);
-
-	if (scaled_width != width || scaled_height != height) {
-		common->Error("R_CreateImage: not a power of 2 image");
-	}
-
-#ifdef _SPLASHDAMAGE
-	sourceWidth = scaled_width;
-	sourceHeight = scaled_height;
-#endif
-	// Optionally modify our width/height based on options/hardware
-	GetDownsize(scaled_width, scaled_height);
-
-	// generate the texture number
-	qglGenTextures(1, &texnum);
-
-	// select proper internal format before we resample
-	internalFormat = GL_RGBA;
-
-	// copy or resample data as appropriate for first MIP level
-	if ((scaled_width == width) && (scaled_height == height)) {
-		// we must copy even if unchanged, because the border zeroing
-		// would otherwise modify const data
-	} else {
-		// resample down as needed (FIXME: this doesn't seem like it resamples anymore!)
-		// scaledBuffer = R_ResampleTexture( pic, width, height, width >>= 1, height >>= 1 );
-		width >>= 1;
-		height >>= 1;
-		if (width < 1) {
-			width = 1;
-		}
-		if (height < 1) {
-			height = 1;
-		}
-		while (width > scaled_width || height > scaled_height) {
-			width >>= 1;
-			height >>= 1;
-			if (width < 1) {
-				width = 1;
-			}
-			if (height < 1) {
-				height = 1;
-			}
-		}
-		scaled_width = width;
-		scaled_height = height;
-	}
-
-	uploadHeight = scaled_height;
-	uploadWidth = scaled_width;
-	type = TT_2D;
-	// upload the main image level
-	Bind();
-
-	int failed = 0;
-
-	glesCompressionName = R_GenerateCompressionFileName(fptr, scaled_width, scaled_height, "etc", 0);
-	failed += uploadetc(glesCompressionName.c_str(), GL_TEXTURE_2D, 0, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE);
-
-	if(failed > 0)
-		return false;
-
-	// create and upload the mip map levels, which we do in all cases, even if we don't think they are needed
-	int		miplevel;
-
-	miplevel = 0;
-
-	while (scaled_width > 1 || scaled_height > 1) {
-
-		scaled_width >>= 1;
-		scaled_height >>= 1;
-
-		if (scaled_width < 1) {
-			scaled_width = 1;
-		}
-
-		if (scaled_height < 1) {
-			scaled_height = 1;
-		}
-
-		miplevel++;
-
-		glesCompressionName = R_GenerateCompressionFileName(fptr, scaled_width, scaled_height, "etc", miplevel);
-		failed += uploadetc(glesCompressionName.c_str(), GL_TEXTURE_2D, miplevel, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE);
-
-		if(failed > 0)
-			return false;
-	}
-
-	SetImageFilterAndRepeat();
-	GL_CheckErrors();
-	return (failed == 0);
-}
-
 /*
 ===============
 ActuallyLoadImage
@@ -2130,6 +2281,21 @@ void	idImage::ActuallyLoadImage(bool checkForPrecompressed, bool fromBackEnd)
 
 		if( cinematic )
 		{
+#ifdef _VULKAN
+			if(USING_VULKAN)
+			{
+				if( texnum == TEXTURE_NOT_LOADED )
+				{
+					texnum = VK_AllocImage(&vk_image);
+					vk_image->layers = 1;
+					vk_image->format = VK_FORMAT_R8G8B8A8_UNORM;
+				}
+
+				R_VK_AddUpdateCinematicImageList(this, cinematic, cinmaticNextTime);
+			}
+			else
+			{
+#endif
 			cinData_t	cin;
 
 			cin = cinematic->ImageForTime( cinmaticNextTime );
@@ -2142,9 +2308,20 @@ void	idImage::ActuallyLoadImage(bool checkForPrecompressed, bool fromBackEnd)
 			} else {
 				//globalImages->blackImage->Bind();
 			}
+#ifdef _VULKAN
+			}
+#endif
 
 			return;
 		}
+	}
+#endif
+#ifdef _VULKAN
+	if(USING_VULKAN && R_VK_DisableUploadImage())
+	{
+		// has called Bind()
+		R_VK_AddLoadImageList(this, checkForPrecompressed);
+		return;
 	}
 #endif
 
@@ -2191,6 +2368,7 @@ void	idImage::ActuallyLoadImage(bool checkForPrecompressed, bool fromBackEnd)
 			return;
 		}
 
+		if (!GenerateCubeImageETC((const byte **)pics, width, filter, allowDownSize, depth))
 		GenerateCubeImage((const byte **)pics, width, filter, allowDownSize, depth);
 		precompressedFile = false;
 
@@ -2267,7 +2445,7 @@ void	idImage::ActuallyLoadImage(bool checkForPrecompressed, bool fromBackEnd)
 		// not necessary =)
 		// imageHash = MD4_BlockChecksum(pic, width * height * 4);
 		imageHash = imgName.FileNameHash();
-		if (!GenerateImageETC(width,height,filter,allowDownSize,repeat,depth))
+		if (!GenerateImageETC(pic, width,height,filter,allowDownSize,repeat,depth))
 			GenerateImage(pic, width, height, filter, allowDownSize, repeat, depth);
 		timestamp = timestamp;
 		precompressedFile = false;
@@ -2292,6 +2470,17 @@ void idImage::PurgeImage(bool pending)
 void idImage::PurgeImage()
 #endif
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+#ifdef _MULTITHREAD
+		PurgeImage_VK(pending);
+#else
+		PurgeImage_VK();
+#endif
+		return;
+	}
+#endif
 #ifdef _MULTITHREAD
 	if(multithreadActive && pending)
 	{
@@ -2523,6 +2712,13 @@ CopyFramebuffer
 */
 void idImage::CopyFramebuffer(int x, int y, int imageWidth, int imageHeight, bool useOversizedBuffer)
 {
+#ifdef _VULKAN
+	if(USING_VULKAN)
+	{
+		CopyFramebuffer_VK(x, y, imageWidth, imageHeight, useOversizedBuffer);
+		return;
+	}
+#endif
 	Bind();
 
 	if (cvarSystem->GetCVarBool("g_lowresFullscreenFX")) {
@@ -2611,6 +2807,13 @@ This should just be part of copyFramebuffer once we have a proper image type fie
 */
 void idImage::CopyDepthbuffer(int x, int y, int imageWidth, int imageHeight)
 {
+#ifdef _VULKAN
+	if(USING_VULKAN)
+	{
+		CopyDepthbuffer_VK(x, y, imageWidth, imageHeight);
+		return;
+	}
+#endif
 	Bind();
 
 	// if the size isn't a power of 2, the image must be increased in size
@@ -2659,6 +2862,13 @@ if rows = cols * 6, assume it is a cube map animation
 */
 void idImage::UploadScratch(const byte *data, int cols, int rows)
 {
+#ifdef _VULKAN
+	if(USING_VULKAN)
+	{
+		UploadScratch_VK(data, cols, rows);
+		return;
+	}
+#endif
 	int			i;
 
 	// if rows = cols * 6, assume it is a cube map animation
@@ -2965,6 +3175,13 @@ void idImage::Print() const
 
 void		idImage::GenerateShadow2DDepthImage(int width, int height, textureFilter_t filterParm, bool allowDownSizeParm, textureRepeat_t repeatParm, int component, bool compare)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		texnum = 0; // TODO: unused
+		return;
+	}
+#endif
     byte		*scaledBuffer;
     int			scaled_width, scaled_height;
 
@@ -3050,6 +3267,13 @@ void		idImage::GenerateShadow2DDepthImage(int width, int height, textureFilter_t
 
 void		idImage::GenerateShadow2DRGBAImage(int width, int height, textureFilter_t filterParm, bool allowDownSizeParm, textureRepeat_t repeatParm)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		texnum = 0; // TODO: unused
+		return;
+	}
+#endif
 	byte		*scaledBuffer;
 	int			scaled_width, scaled_height;
 
@@ -3113,6 +3337,13 @@ void		idImage::GenerateShadow2DRGBAImage(int width, int height, textureFilter_t 
 
 void idImage::GenerateShadowCubeRGBAImage(int size, textureFilter_t filterParm, bool allowDownSizeParm, textureRepeat_t repeatParm)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		texnum = 0; // TODO: unused
+		return;
+	}
+#endif
 	int			scaled_width, scaled_height;
 	int			width, height;
 	int			i;
@@ -3204,6 +3435,13 @@ void idImage::GenerateShadowCubeRGBAImage(int size, textureFilter_t filterParm, 
 
 void idImage::GenerateShadowCubeDepthImage(int size, textureFilter_t filterParm, bool allowDownSizeParm, textureRepeat_t repeatParm, int component, bool compare)
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		texnum = 0; // TODO: unused
+		return;
+	}
+#endif
 	int			scaled_width, scaled_height;
 	int			width, height;
 	int			i;
@@ -3314,9 +3552,16 @@ void idImage::GenerateShadowCubeDepthImage(int size, textureFilter_t filterParm,
 	GL_CheckErrors();
 }
 
-#ifdef GL_ES_VERSION_3_0
+#if defined(GL_ES_VERSION_3_0) || defined(_VULKAN)
 void idImage::GenerateShadowArray( int width, int height, int numSides, textureFilter_t filterParm, textureRepeat_t repeatParm, int component, bool compare )
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		GenerateShadowArray_VK(width, height, numSides, filterParm, repeatParm, component, compare);
+		return;
+	}
+#endif
 	int			scaled_width, scaled_height;
 
 	PurgeImage();
@@ -3418,6 +3663,13 @@ void idImage::GenerateShadowArray( int width, int height, int numSides, textureF
 
 void idImage::GenerateDepthStencilImage( int width, int height, bool allowDownSizeParm, textureFilter_t filterParm, textureRepeat_t repeatParm, int component, int stencilComponent, bool compare )
 {
+#ifdef _VULKAN
+	if (USING_VULKAN)
+	{
+		GenerateDepthStencilImage_VK(width, height, allowDownSizeParm, filterParm, repeatParm, component, stencilComponent, compare);
+		return;
+	}
+#endif
 	int			scaled_width, scaled_height;
 
 	PurgeImage();

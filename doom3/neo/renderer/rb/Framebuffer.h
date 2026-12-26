@@ -29,6 +29,27 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __FRAMEBUFFER_H__
 #define __FRAMEBUFFER_H__
 
+#ifdef _VULKAN
+#include "../vulkan/vk.h"
+
+typedef struct VKRenderFramebufferStage_s
+{
+	VKFramebuffer_t *framebuffer[6];
+	VKRenderPass_t *renderPass;
+} VKRenderFramebufferStage_t;
+
+typedef struct VKRenderFramebuffer_s
+{
+	VKRenderFramebufferStage_t framebuffers[2];
+	VKImage_t *colorImage;
+	VKImage_t *depthStencilImage;
+	int stage;
+	int layer;
+	bool renderPassBegin;
+	bool clear;
+} VKRenderFramebuffer_t;
+#endif
+
 class Framebuffer;
 
 class idFramebuffer
@@ -78,9 +99,36 @@ public:
 	int						Height(void) const {
 		return height;
 	}
+#ifdef _VULKAN
+	void					SetClear_VK(bool clear);
+	void					Bind_VK();
+	void					Unbind_VK();
+	void					BindDirectly_VK();
+	void					UnbindDirectly_VK();
+
+	void					AddColorBuffer_VK( int format, int index );
+	void					AddDepthStencilBuffer_VK( int format );
+	void					AttachImage2D_VK( int target, const idImage* image, int index = 0 );
+	void					AttachImageDepth_VK( const idImage* image );
+	void					AttachImageDepthStencil_VK( const idImage* image );
+	void					AttachImageDepthLayer_VK( const idImage* image, int layer );
+	void					AttachImage2DLayer_VK( const idImage* image, int layer );
+	void					AttachImage2D_VK( const idImage* image );
+	void					AttachImageDepthSide_VK( const idImage* image, int side );
+	void					AttachImage2DSide_VK( const idImage* image, int side );
+
+	void					BeginRendering_VK();
+	void					EndRendering_VK();
+	void					BeginRenderPass_VK();
+	void					EndRenderPass_VK();
+#endif
 
 private:
 	void					PrintFramebuffer(void);
+#ifdef _VULKAN
+	void					Reset_VK( void );
+	void					CreateFramebuffer_VK( void );
+#endif
 	
 public:
 	idStr					fboName;
@@ -99,6 +147,11 @@ public:
 	
 	int						width;
 	int						height;
+#ifdef _VULKAN
+	VKRenderFramebuffer_t	vk_framebuffer;
+	VKImage_t				*vk_colorBuffers[16];
+	VKImage_t				*vk_depthBuffer;
+#endif
 	
 	friend class Framebuffer;
 };

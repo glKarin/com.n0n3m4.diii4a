@@ -288,6 +288,12 @@ public class GameLauncher extends Activity
 						.putBoolean(Q3EPreference.pref_harm_multithreading, isChecked)
 						.commit();
 			}
+			else if (id == R.id.vulkan)
+			{
+				PreferenceManager.getDefaultSharedPreferences(GameLauncher.this).edit()
+						.putBoolean(Q3EPreference.pref_harm_vulkan, isChecked)
+						.commit();
+			}
 			else if (id == R.id.launcher_tab2_joystick_unfixed)
 			{
 				PreferenceManager.getDefaultSharedPreferences(GameLauncher.this).edit()
@@ -1821,8 +1827,8 @@ public class GameLauncher extends Activity
 		V.auto_quick_load.setChecked(autoQuickLoad);
 		if (autoQuickLoad && (Q3E.q3ei.IsSupportQuickload()))
 			SetParam_temp("loadGame", "QuickSave");
-		boolean multithreading = mPrefs.getBoolean(Q3EPreference.pref_harm_multithreading, true);
-		V.multithreading.setChecked(multithreading);
+		V.multithreading.setChecked(mPrefs.getBoolean(Q3EPreference.pref_harm_multithreading, true));
+		V.vulkan.setChecked(mPrefs.getBoolean(Q3EPreference.pref_harm_vulkan, false));
 //		V.rg_r_autoAspectRatio.setOnCheckedChangeListener(m_groupCheckChangeListener);
 		int consoleHeightFrac = mPrefs.getInt(Q3EPreference.pref_harm_max_console_height_frac, 0);
 		V.consoleHeightFracValue.setProgress(consoleHeightFrac);
@@ -2050,6 +2056,7 @@ public class GameLauncher extends Activity
 		V.auto_quick_load.setOnCheckedChangeListener(m_checkboxChangeListener);
 		V.skip_intro.setOnCheckedChangeListener(m_checkboxChangeListener);
 		V.multithreading.setOnCheckedChangeListener(m_checkboxChangeListener);
+		V.vulkan.setOnCheckedChangeListener(m_checkboxChangeListener);
 		V.find_dll.setOnCheckedChangeListener(m_checkboxChangeListener);
 		boolean useOpenAL = mPrefs.getBoolean(Q3EPreference.pref_harm_s_useOpenAL, true);
 		V.cb_s_useOpenAL.setChecked(useOpenAL);
@@ -3083,6 +3090,7 @@ public class GameLauncher extends Activity
         mEdtr.putBoolean(Q3EPreference.pref_harm_auto_quick_load, V.auto_quick_load.isChecked());
 		mEdtr.putBoolean(Q3EPreference.pref_harm_skip_intro, V.skip_intro.isChecked());
         mEdtr.putBoolean(Q3EPreference.pref_harm_multithreading, V.multithreading.isChecked());
+		mEdtr.putBoolean(Q3EPreference.pref_harm_vulkan, V.vulkan.isChecked());
         mEdtr.putBoolean(Q3EPreference.pref_harm_joystick_unfixed, V.launcher_tab2_joystick_unfixed.isChecked());
 		mEdtr.putBoolean(Q3EPreference.pref_harm_hide_joystick_center, V.tab2_hide_joystick_center.isChecked());
 		mEdtr.putBoolean(Q3EPreference.pref_harm_disable_mouse_button_motion, V.tab2_disable_mouse_button_motion.isChecked());
@@ -3716,6 +3724,7 @@ public class GameLauncher extends Activity
 		boolean skipintroVisible = Q3E.q3ei.IsSupportSkipIntro();
 		boolean versionVisible = Q3E.q3ei.HasVersions();
 		boolean modVisible = Q3E.q3ei.IsSupportMod();
+		boolean isIdTech4AndNotETQW = (Q3E.q3ei.isD3 || Q3E.q3ei.isQ4 || Q3E.q3ei.isPrey) && !Q3E.q3ei.isETQW;
 
         if (null != actionBar)
         {
@@ -3735,8 +3744,9 @@ public class GameLauncher extends Activity
 		V.rg_version_d3bfg.setVisibility(versionVisible && Q3E.q3ei.isD3BFG ? View.VISIBLE : View.GONE);
 		V.rg_version_realrtcw.setVisibility(versionVisible && Q3E.q3ei.isRealRTCW ? View.VISIBLE : View.GONE);
 		V.rg_version_tdm.setVisibility(versionVisible && Q3E.q3ei.isTDM ? View.VISIBLE : View.GONE);
+		V.vulkan.setVisibility(isIdTech4AndNotETQW ? View.VISIBLE : View.GONE);
 
-		V.versions_container.setVisibility(versionVisible ? View.VISIBLE : View.GONE);
+		V.versions_container.setVisibility(versionVisible || isIdTech4AndNotETQW ? View.VISIBLE : View.GONE);
 		String gameVersion = Q3E.q3ei.game_version;
 		if(KStr.NotEmpty(gameVersion))
 		{
@@ -4929,6 +4939,7 @@ public class GameLauncher extends Activity
 		public CheckBox cb_r_autoAspectRatio;
         public RadioGroup rg_fs_preygame;
         public CheckBox multithreading;
+		public CheckBox vulkan;
         public RadioGroup rg_s_driver;
         public CheckBox launcher_tab2_joystick_unfixed;
         public Button setup_onscreen_button_theme;
@@ -5169,6 +5180,7 @@ public class GameLauncher extends Activity
             launcher_tab2_gyro_y_axis_sens = findViewById(R.id.launcher_tab2_gyro_y_axis_sens);
             auto_quick_load = findViewById(R.id.auto_quick_load);
             multithreading = findViewById(R.id.multithreading);
+			vulkan = findViewById(R.id.vulkan);
             rg_s_driver = findViewById(R.id.rg_s_driver);
             launcher_tab2_joystick_unfixed = findViewById(R.id.launcher_tab2_joystick_unfixed);
             setup_onscreen_button_theme = findViewById(R.id.setup_onscreen_button_theme);
